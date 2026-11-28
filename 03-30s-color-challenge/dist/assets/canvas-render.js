@@ -265,12 +265,14 @@
     var score = typeof p.score === 'number' ? p.score : 0;
     var kicker = p.kicker || 'COLOR ACUITY REPORT';
     var subline = p.subline || '30秒口红色感大挑战';
+    var nextTierText = p.nextTierText || '';
     var summary = p.summary || '';
     var quote = p.quote || '';
     var pkCode = p.pkCode || '';
+    var mistakes = Array.isArray(p.mistakes) ? p.mistakes.slice(0, 2) : [];
     var meters = Array.isArray(p.meters) ? p.meters : [];
 
-    // 1. 柔和象牙白杂志底纸
+    // 1. 柔和象牙白杂志底纸（严格 900×1200 3:4 比例）
     var bgGrad = ctx.createLinearGradient(0, 0, 0, H);
     bgGrad.addColorStop(0, '#FAF6F1');
     bgGrad.addColorStop(1, '#F2E9DF');
@@ -278,42 +280,42 @@
     ctx.fillRect(0, 0, W, H);
     getGrainPattern(ctx, 0.25, W, H);
 
-    // 2. 顶部杂志刊头
+    // 2. 顶部杂志刊头（紧凑排布，把更多纵向空间留给主卡片）
     ctx.fillStyle = '#73665E';
-    ctx.font = 'bold 20px Georgia, "Times New Roman", serif';
-    ctx.fillText('PANTONE LAB · REDNOTE MINI TOOL', 64, 74);
+    ctx.font = 'bold 18px Georgia, "Times New Roman", serif';
+    ctx.fillText('PANTONE LAB · REDNOTE MINI TOOL', 56, 58);
 
     ctx.fillStyle = '#1D1917';
-    ctx.font = 'bold 38px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
-    ctx.fillText('30秒口红色感大挑战', 64, 126);
+    ctx.font = 'bold 36px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.fillText('30秒口红色感大挑战', 56, 104);
 
     ctx.strokeStyle = '#DFD3C6';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(64, 152);
-    ctx.lineTo(W - 64, 152);
+    ctx.moveTo(56, 124);
+    ctx.lineTo(W - 56, 124);
     ctx.stroke();
 
-    // 3. 主潘通纯白战绩卡
-    var cardX = 64;
-    var cardY = 180;
-    var cardW = W - 128;
-    var cardH = 880;
+    // 3. 主潘通纯白战绩卡（y: 146 -> 1118，高 972px，所有模块留足呼吸空间绝不裁切）
+    var cardX = 56;
+    var cardY = 146;
+    var cardW = W - 112;
+    var cardH = 972;
     ctx.save();
     ctx.shadowColor = 'rgba(29, 25, 23, 0.08)';
     ctx.shadowBlur = 32;
     ctx.shadowOffsetY = 14;
-    drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 32);
+    drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 30);
     ctx.fillStyle = '#FFFFFF';
     ctx.fill();
     ctx.restore();
 
     ctx.save();
-    drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 32);
+    drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 30);
     ctx.clip();
 
     // 3.1 顶部段位色卡头图
-    var headH = 228;
+    var headH = 164;
     ctx.fillStyle = tierHex;
     ctx.fillRect(cardX, cardY, cardW, headH);
     var headShine = ctx.createLinearGradient(cardX, cardY, cardX + cardW, cardY + headH);
@@ -324,44 +326,51 @@
     ctx.fillRect(cardX, cardY, cardW, headH);
 
     ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
-    ctx.font = 'bold 20px Georgia, "Times New Roman", serif';
-    ctx.fillText(kicker, cardX + 44, cardY + 56);
+    ctx.font = 'bold 18px Georgia, "Times New Roman", serif';
+    ctx.fillText(kicker, cardX + 40, cardY + 48);
 
     if (p.isNewBest) {
-      drawRoundedRect(ctx, cardX + cardW - 184, cardY + 30, 140, 38, 19);
+      drawRoundedRect(ctx, cardX + cardW - 172, cardY + 24, 132, 34, 17);
       ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
       ctx.fill();
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = 'bold 18px Georgia, "Times New Roman", serif';
-      ctx.fillText('NEW BEST', cardX + cardW - 160, cardY + 55);
+      ctx.font = 'bold 16px Georgia, "Times New Roman", serif';
+      ctx.fillText('NEW BEST', cardX + cardW - 150, cardY + 47);
     }
 
     ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
-    ctx.font = 'bold 28px Georgia, "Times New Roman", serif';
-    ctx.fillText(tierEn, cardX + 44, cardY + 186);
+    ctx.font = 'bold 26px Georgia, "Times New Roman", serif';
+    ctx.fillText(tierEn, cardX + 40, cardY + 132);
 
-    // 3.2 称号与大号得分
-    var bodyX = cardX + 44;
-    var bodyW = cardW - 88;
-    var curY = cardY + headH + 66;
+    // 3.2 称号、大号得分与升段提示
+    var bodyX = cardX + 40;
+    var bodyW = cardW - 80;
+    var curY = cardY + headH + 58;
 
     ctx.fillStyle = '#1D1917';
-    ctx.font = 'bold 52px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.font = 'bold 46px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
     ctx.fillText(tierName, bodyX, curY);
 
     ctx.fillStyle = '#C93B43';
-    ctx.font = 'bold 64px Georgia, "Times New Roman", serif';
+    ctx.font = 'bold 58px Georgia, "Times New Roman", serif';
     var scoreStr = String(score);
     var scoreW = ctx.measureText(scoreStr).width;
-    ctx.fillText(scoreStr, cardX + cardW - 44 - scoreW, curY + 4);
+    ctx.fillText(scoreStr, cardX + cardW - 40 - scoreW, curY + 4);
 
-    curY += 38;
+    curY += 32;
     ctx.fillStyle = '#73665E';
-    ctx.font = '24px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.font = '21px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
     ctx.fillText(subline, bodyX, curY);
 
+    if (nextTierText) {
+      curY += 28;
+      ctx.fillStyle = '#9C7228';
+      ctx.font = 'bold 20px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.fillText(nextTierText, bodyX, curY);
+    }
+
     // 分隔线
-    curY += 32;
+    curY += 24;
     ctx.strokeStyle = '#F0E8E0';
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -370,61 +379,106 @@
     ctx.stroke();
 
     // 3.3 三维度色感体检仪
-    curY += 44;
+    curY += 34;
     for (var i = 0; i < meters.length && i < 3; i += 1) {
       var m = meters[i];
       ctx.fillStyle = '#544A44';
-      ctx.font = '24px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.font = '21px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
       ctx.fillText(m.label || '', bodyX, curY);
 
       var valText = m.valText || '--';
       var valW = ctx.measureText(valText).width;
       ctx.fillStyle = '#1D1917';
-      ctx.font = 'bold 24px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.font = 'bold 21px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
       ctx.fillText(valText, bodyX + bodyW - valW, curY);
 
-      curY += 16;
-      drawRoundedRect(ctx, bodyX, curY, bodyW, 14, 7);
+      curY += 13;
+      drawRoundedRect(ctx, bodyX, curY, bodyW, 12, 6);
       ctx.fillStyle = '#F0E8E0';
       ctx.fill();
 
       var pct = Math.max(0, Math.min(100, Number(m.pct) || 0));
       if (pct > 0) {
-        drawRoundedRect(ctx, bodyX, curY, Math.max(14, Math.round(bodyW * pct / 100)), 14, 7);
+        drawRoundedRect(ctx, bodyX, curY, Math.max(12, Math.round(bodyW * pct / 100)), 12, 6);
         ctx.fillStyle = '#C93B43';
         ctx.fill();
       }
-      curY += 52;
+      curY += 42;
     }
 
     // 3.4 汇总指标行
     if (summary) {
       ctx.fillStyle = '#73665E';
-      ctx.font = '24px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
-      ctx.fillText(summary, bodyX, curY + 6);
-      curY += 42;
+      ctx.font = '21px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.fillText(summary, bodyX, curY + 4);
+      curY += 28;
     }
 
     // 3.5 金句卡片
     if (quote) {
-      drawRoundedRect(ctx, bodyX, curY, bodyW, 114, 16);
+      var quoteH = 92;
+      drawRoundedRect(ctx, bodyX, curY, bodyW, quoteH, 14);
       ctx.fillStyle = '#FAF7F4';
       ctx.fill();
       ctx.fillStyle = '#C69B53';
-      ctx.fillRect(bodyX, curY, 8, 114);
+      ctx.fillRect(bodyX, curY, 7, quoteH);
 
       ctx.fillStyle = '#3A322E';
-      ctx.font = '24px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
-      var qLines = wrapLines(ctx, quote, bodyW - 44, 3);
+      ctx.font = '21px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
+      var qLines = wrapLines(ctx, quote, bodyW - 40, 2);
+      var qStartY = qLines.length === 1 ? (curY + 54) : (curY + 38);
       for (var ql = 0; ql < qLines.length; ql += 1) {
-        ctx.fillText(qLines[ql], bodyX + 26, curY + 42 + ql * 34);
+        ctx.fillText(qLines[ql], bodyX + 24, qStartY + ql * 30);
       }
-      curY += 136;
+      curY += quoteH + 22;
     }
 
-    // 3.6 同题挑战码区域
+    // 3.6 本局失误复盘（最多 2 条，展示双色圆点对比）
+    if (mistakes.length > 0) {
+      ctx.fillStyle = '#1D1917';
+      ctx.font = 'bold 20px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.fillText('本局失误复盘', bodyX, curY + 14);
+      curY += 26;
+
+      for (var mkIdx = 0; mkIdx < mistakes.length; mkIdx += 1) {
+        var mk = mistakes[mkIdx];
+        var rowH = 44;
+        drawRoundedRect(ctx, bodyX, curY, bodyW, rowH, 10);
+        ctx.fillStyle = '#FAF7F4';
+        ctx.fill();
+
+        // 双色对比圆点
+        ctx.beginPath();
+        ctx.arc(bodyX + 22, curY + 22, 10, 0, Math.PI * 2);
+        ctx.fillStyle = mk.hexA || '#B8332A';
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(bodyX + 48, curY + 22, 10, 0, Math.PI * 2);
+        ctx.fillStyle = mk.hexB || '#C94A32';
+        ctx.fill();
+
+        ctx.fillStyle = '#1D1917';
+        ctx.font = '19px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
+        ctx.fillText(mk.label || '', bodyX + 70, curY + 29);
+
+        var tagTxt = mk.tagText || '';
+        var tagW = ctx.measureText(tagTxt).width;
+        ctx.fillStyle = '#73665E';
+        ctx.fillText(tagTxt, bodyX + bodyW - 14 - tagW, curY + 29);
+
+        curY += rowH + 10;
+      }
+      curY += 8;
+    }
+
+    // 3.7 同题挑战码区域（锚定在卡片底部安全区上方，绝不溢出裁切）
     if (pkCode) {
-      drawRoundedRect(ctx, bodyX, curY, bodyW, 108, 18);
+      var pkBoxH = 98;
+      var pkBoxY = Math.max(curY, cardY + cardH - pkBoxH - 28);
+      if (pkBoxY + pkBoxH > cardY + cardH - 18) {
+        pkBoxY = cardY + cardH - pkBoxH - 18;
+      }
+      drawRoundedRect(ctx, bodyX, pkBoxY, bodyW, pkBoxH, 16);
       ctx.fillStyle = '#FAF7F4';
       ctx.fill();
       ctx.strokeStyle = '#D6C7B8';
@@ -434,25 +488,25 @@
       ctx.setLineDash([]);
 
       ctx.fillStyle = '#73665E';
-      ctx.font = '20px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.font = '19px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
       var pkHint = '打开《30秒口红色感大挑战》输入同题挑战码 PK';
       var pkHintW = ctx.measureText(pkHint).width;
-      ctx.fillText(pkHint, bodyX + (bodyW - pkHintW) / 2, curY + 38);
+      ctx.fillText(pkHint, bodyX + (bodyW - pkHintW) / 2, pkBoxY + 34);
 
       ctx.fillStyle = '#1D1917';
-      ctx.font = 'bold 42px Georgia, "Times New Roman", serif';
+      ctx.font = 'bold 38px Georgia, "Times New Roman", serif';
       var codeW = ctx.measureText(pkCode).width;
-      ctx.fillText(pkCode, bodyX + (bodyW - codeW) / 2, curY + 86);
+      ctx.fillText(pkCode, bodyX + (bodyW - codeW) / 2, pkBoxY + 78);
     }
 
     ctx.restore();
 
     // 4. 海报页脚引导
     ctx.fillStyle = '#73665E';
-    ctx.font = '22px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.font = '21px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
     var footText = '你是「人间潘通」还是「直男审美天花板」？点击小工具立刻开测';
     var footW = ctx.measureText(footText).width;
-    ctx.fillText(footText, (W - footW) / 2, H - 62);
+    ctx.fillText(footText, (W - footW) / 2, H - 36);
 
     return canvas.toDataURL('image/png');
   }
