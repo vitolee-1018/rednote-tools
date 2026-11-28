@@ -212,7 +212,253 @@
     ctx.restore();
   }
 
+  function drawRoundedRect(ctx, x, y, w, h, r) {
+    var rad = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.lineTo(x + w - rad, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+    ctx.lineTo(x + w, y + h - rad);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+    ctx.lineTo(x + rad, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+    ctx.lineTo(x, y + rad);
+    ctx.quadraticCurveTo(x, y, x + rad, y);
+    ctx.closePath();
+  }
+
+  function wrapLines(ctx, text, maxWidth, maxLines) {
+    var str = String(text || '');
+    var lines = [];
+    var cur = '';
+    for (var i = 0; i < str.length; i += 1) {
+      var ch = str.charAt(i);
+      var next = cur + ch;
+      if (ctx.measureText(next).width > maxWidth && cur.length > 0) {
+        lines.push(cur);
+        cur = ch;
+        if (maxLines && lines.length >= maxLines) break;
+      } else {
+        cur = next;
+      }
+    }
+    if (cur && (!maxLines || lines.length < maxLines)) {
+      lines.push(cur);
+    }
+    return lines;
+  }
+
+  // 生成 3:4（900×1200）高定杂志风战绩海报，供保存相册与发笔记配图
+  function renderResultPoster(payload) {
+    var W = 900;
+    var H = 1200;
+    var canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    var ctx = canvas.getContext('2d');
+    if (!ctx) return '';
+
+    var p = payload || {};
+    var tierHex = p.tierHex || '#B8332A';
+    var tierName = p.tierName || '美妆区课代表';
+    var tierEn = p.tierEn || 'BEAUTY EDITOR';
+    var score = typeof p.score === 'number' ? p.score : 0;
+    var kicker = p.kicker || 'COLOR ACUITY REPORT';
+    var subline = p.subline || '30秒口红色感大挑战';
+    var summary = p.summary || '';
+    var quote = p.quote || '';
+    var pkCode = p.pkCode || '';
+    var meters = Array.isArray(p.meters) ? p.meters : [];
+
+    // 1. 柔和象牙白杂志底纸
+    var bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+    bgGrad.addColorStop(0, '#FAF6F1');
+    bgGrad.addColorStop(1, '#F2E9DF');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, W, H);
+    getGrainPattern(ctx, 0.25, W, H);
+
+    // 2. 顶部杂志刊头
+    ctx.fillStyle = '#73665E';
+    ctx.font = 'bold 20px Georgia, "Times New Roman", serif';
+    ctx.fillText('PANTONE LAB · REDNOTE MINI TOOL', 64, 74);
+
+    ctx.fillStyle = '#1D1917';
+    ctx.font = 'bold 38px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.fillText('30秒口红色感大挑战', 64, 126);
+
+    ctx.strokeStyle = '#DFD3C6';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(64, 152);
+    ctx.lineTo(W - 64, 152);
+    ctx.stroke();
+
+    // 3. 主潘通纯白战绩卡
+    var cardX = 64;
+    var cardY = 180;
+    var cardW = W - 128;
+    var cardH = 880;
+    ctx.save();
+    ctx.shadowColor = 'rgba(29, 25, 23, 0.08)';
+    ctx.shadowBlur = 32;
+    ctx.shadowOffsetY = 14;
+    drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 32);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fill();
+    ctx.restore();
+
+    ctx.save();
+    drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 32);
+    ctx.clip();
+
+    // 3.1 顶部段位色卡头图
+    var headH = 228;
+    ctx.fillStyle = tierHex;
+    ctx.fillRect(cardX, cardY, cardW, headH);
+    var headShine = ctx.createLinearGradient(cardX, cardY, cardX + cardW, cardY + headH);
+    headShine.addColorStop(0, 'rgba(255, 255, 255, 0.14)');
+    headShine.addColorStop(0.6, 'rgba(255, 255, 255, 0)');
+    headShine.addColorStop(1, 'rgba(0, 0, 0, 0.16)');
+    ctx.fillStyle = headShine;
+    ctx.fillRect(cardX, cardY, cardW, headH);
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+    ctx.font = 'bold 20px Georgia, "Times New Roman", serif';
+    ctx.fillText(kicker, cardX + 44, cardY + 56);
+
+    if (p.isNewBest) {
+      drawRoundedRect(ctx, cardX + cardW - 184, cardY + 30, 140, 38, 19);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 18px Georgia, "Times New Roman", serif';
+      ctx.fillText('NEW BEST', cardX + cardW - 160, cardY + 55);
+    }
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+    ctx.font = 'bold 28px Georgia, "Times New Roman", serif';
+    ctx.fillText(tierEn, cardX + 44, cardY + 186);
+
+    // 3.2 称号与大号得分
+    var bodyX = cardX + 44;
+    var bodyW = cardW - 88;
+    var curY = cardY + headH + 66;
+
+    ctx.fillStyle = '#1D1917';
+    ctx.font = 'bold 52px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.fillText(tierName, bodyX, curY);
+
+    ctx.fillStyle = '#C93B43';
+    ctx.font = 'bold 64px Georgia, "Times New Roman", serif';
+    var scoreStr = String(score);
+    var scoreW = ctx.measureText(scoreStr).width;
+    ctx.fillText(scoreStr, cardX + cardW - 44 - scoreW, curY + 4);
+
+    curY += 38;
+    ctx.fillStyle = '#73665E';
+    ctx.font = '24px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.fillText(subline, bodyX, curY);
+
+    // 分隔线
+    curY += 32;
+    ctx.strokeStyle = '#F0E8E0';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(bodyX, curY);
+    ctx.lineTo(bodyX + bodyW, curY);
+    ctx.stroke();
+
+    // 3.3 三维度色感体检仪
+    curY += 44;
+    for (var i = 0; i < meters.length && i < 3; i += 1) {
+      var m = meters[i];
+      ctx.fillStyle = '#544A44';
+      ctx.font = '24px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.fillText(m.label || '', bodyX, curY);
+
+      var valText = m.valText || '--';
+      var valW = ctx.measureText(valText).width;
+      ctx.fillStyle = '#1D1917';
+      ctx.font = 'bold 24px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.fillText(valText, bodyX + bodyW - valW, curY);
+
+      curY += 16;
+      drawRoundedRect(ctx, bodyX, curY, bodyW, 14, 7);
+      ctx.fillStyle = '#F0E8E0';
+      ctx.fill();
+
+      var pct = Math.max(0, Math.min(100, Number(m.pct) || 0));
+      if (pct > 0) {
+        drawRoundedRect(ctx, bodyX, curY, Math.max(14, Math.round(bodyW * pct / 100)), 14, 7);
+        ctx.fillStyle = '#C93B43';
+        ctx.fill();
+      }
+      curY += 52;
+    }
+
+    // 3.4 汇总指标行
+    if (summary) {
+      ctx.fillStyle = '#73665E';
+      ctx.font = '24px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.fillText(summary, bodyX, curY + 6);
+      curY += 42;
+    }
+
+    // 3.5 金句卡片
+    if (quote) {
+      drawRoundedRect(ctx, bodyX, curY, bodyW, 114, 16);
+      ctx.fillStyle = '#FAF7F4';
+      ctx.fill();
+      ctx.fillStyle = '#C69B53';
+      ctx.fillRect(bodyX, curY, 8, 114);
+
+      ctx.fillStyle = '#3A322E';
+      ctx.font = '24px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
+      var qLines = wrapLines(ctx, quote, bodyW - 44, 3);
+      for (var ql = 0; ql < qLines.length; ql += 1) {
+        ctx.fillText(qLines[ql], bodyX + 26, curY + 42 + ql * 34);
+      }
+      curY += 136;
+    }
+
+    // 3.6 同题挑战码区域
+    if (pkCode) {
+      drawRoundedRect(ctx, bodyX, curY, bodyW, 108, 18);
+      ctx.fillStyle = '#FAF7F4';
+      ctx.fill();
+      ctx.strokeStyle = '#D6C7B8';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 6]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = '#73665E';
+      ctx.font = '20px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
+      var pkHint = '打开《30秒口红色感大挑战》输入同题挑战码 PK';
+      var pkHintW = ctx.measureText(pkHint).width;
+      ctx.fillText(pkHint, bodyX + (bodyW - pkHintW) / 2, curY + 38);
+
+      ctx.fillStyle = '#1D1917';
+      ctx.font = 'bold 42px Georgia, "Times New Roman", serif';
+      var codeW = ctx.measureText(pkCode).width;
+      ctx.fillText(pkCode, bodyX + (bodyW - codeW) / 2, curY + 86);
+    }
+
+    ctx.restore();
+
+    // 4. 海报页脚引导
+    ctx.fillStyle = '#73665E';
+    ctx.font = '22px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
+    var footText = '你是「人间潘通」还是「直男审美天花板」？点击小工具立刻开测';
+    var footW = ctx.measureText(footText).width;
+    ctx.fillText(footText, (W - footW) / 2, H - 62);
+
+    return canvas.toDataURL('image/png');
+  }
+
   CC.Render = {
-    renderLipstickSwatch: renderLipstickSwatch
+    renderLipstickSwatch: renderLipstickSwatch,
+    renderResultPoster: renderResultPoster
   };
 }(window));

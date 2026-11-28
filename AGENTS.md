@@ -24,23 +24,33 @@
 | `09-mbti-dating-show` | 《MBTI 恋综修罗场》 | 7 天恋综多分支剧情 + 吃瓜弹幕 + 心动连线图 |
 | `10-cyber-merit-2048` | 《赛博木鱼·好运合成签》 | 电子木鱼减压 + 4×4 好运合成 + 3:4 烫金运势签 |
 
-### 2.2 单项目标准目录结构（以 `03-30s-color-challenge` 为工程基线）
+### 2.2 仓库公共复用层与单项目标准目录结构
+由于小红书离线小工具每个项目需独立打包 `dist/` 为 ZIP（包内不可用 `../` 越界引用），仓库采用 **「根目录 `shared/` 单一真源 + 脚本同步到各项目 `dist/assets/`」** 的零构建复用模式：
+
 ```text
-<project-folder>/
-├── design.md                # 详细设计文档（含上架资料字符核验、数值公式、合规架构）
-├── dist/                    # 最终打入离线 ZIP 的静态产物
-│   ├── index.html           # 含 Zero-JS 首屏内联样式与安全区壳
-│   └── assets/
-│       ├── style.css        # Chrome 61 基线样式 + 能力检测增强
-│       ├── *-data.js        # 纯离线配置/色库/题库数据
-│       ├── *-math.js        # 确定性 PRNG、核心数值与算法
-│       ├── xhs-bridge.js    # 小红书容器能力版本门控与安全降级桥接层
-│       ├── audio-haptics.js # Web Audio 实时合成音效 + vibrateShort 节流映射
-│       ├── canvas-render.js # HiDPI Canvas 2D 程序化矢量/质感渲染
-│       └── app.js           # 状态机、DOM 交互、存档串行持久化
-├── publish-assets/          # 上架提审素材（1:1 icon.jpeg、3:4 cover-3x4.jpeg）
-└── tests/                   # 零依赖 Node VM 自动化回归测试（*.test.js）
+rednote-tools/
+├── shared/
+│   ├── xhs-bridge.js        # 唯一源码真源：window.RednoteBridge.create({ storageKey, defaultNoteTitle })
+│   └── ui-icons.js          # 唯一源码真源：公共矢量 SVG 图标库（save/share/note/retry/trophy/home）
+├── scripts/
+│   └── sync-shared.mjs      # 同步并校验所有项目的 dist/assets 公共模块（支持 --check）
+└── <project-folder>/
+    ├── design.md            # 详细设计文档（含上架资料字符核验、数值公式、合规架构）
+    ├── dist/                # 最终打入离线 ZIP 的静态产物
+    │   ├── index.html       # 含 Zero-JS 首屏内联样式与安全区壳
+    │   └── assets/
+    │       ├── style.css        # Chrome 61 基线样式 + 能力检测增强
+    │       ├── *-data.js        # 纯离线配置/色库/题库数据
+    │       ├── *-math.js        # 确定性 PRNG、核心数值与算法
+    │       ├── xhs-bridge.js    # 由 shared/xhs-bridge.js 自动同步（禁止直接修改副本）
+    │       ├── audio-haptics.js # Web Audio 实时合成音效 + vibrateShort 节流映射
+    │       ├── canvas-render.js # HiDPI Canvas 2D 程序化矢量/质感与 3:4 战绩海报渲染
+    │       └── app.js           # 状态机、DOM 交互、存档串行持久化
+    ├── publish-assets/      # 上架提审素材（1:1 icon.jpeg、3:4 cover-3x4.jpeg）
+    └── tests/               # 零依赖 Node VM 自动化回归测试（*.test.js）
 ```
+
+> **修改公共桥接铁律**：所有小红书端能力改动只编辑根目录 `shared/xhs-bridge.js`，改完后执行 `node scripts/sync-shared.mjs` 同步到各游戏，提交前用 `node scripts/sync-shared.mjs --check` 校验一致性。
 
 ---
 
@@ -99,9 +109,16 @@
 
 ---
 
-## 6. 协作推进节奏
-开发新项目时，严格按以下四步推进，每步完成后与用户对齐确认：
-1. **设计定稿**：完善对应目录的 `design.md`（定位、9:15 首屏、数值闭环、容器合规、上架字符核验）。
-2. **核心闭环**：搭建 `dist/index.html` 与核心玩法/数值/渲染模块，跑通可玩 Demo。
-3. **爽感与桥接**：补全 Web Audio 合成音效、触感反馈、图鉴/段位、原生存档与排行榜桥接。
-4. **测试与打包**：编写并跑通 `tests/*.test.js` 回归测试，生成 `publish-assets/` 并打 ZIP 验收。
+## 6. 协作推进节奏与阶段 Skill 加载规范
+
+开发或迭代每个小游戏时，**必须按当前所处阶段主动读取并加载对应的 Skill**，严格遵循四阶段推进节奏，每步完成后与用户对齐确认：
+
+| 开发阶段 | 核心交付物 | 必选 / 按需加载的 Skill | 加载目的 |
+| --- | --- | --- | --- |
+| **阶段 1：设计定稿** | `design.md`（定位、9:15 首屏、数值公式、上架字符核验） | `game-design-theory`、`higgsfield-game-generation`、`minitool-zip-builder` | 用 MDA / 心流理论打磨核心循环与爽感节奏；辅助玩法逻辑发散；前置校验小红书容器硬约束 |
+| **阶段 2：核心闭环** | `dist/index.html` 与核心玩法/数值/渲染模块（可玩 Demo） | `game-engine`、`game-developer`、`game-networking`（按需） | 规范 HTML5/Canvas/WebGL 主循环、状态机、碰撞与性能架构；涉及同题对战/同步思路时参考 `game-networking` |
+| **阶段 3：UI 美学与爽感打磨** | 高定 UI、Web Audio 合成音效、触感反馈、图鉴/段位、3:4 海报 | `game-ui-design`、`game-feel` | 打磨小红书高定视觉层级与单手拇指热区；强化动效、微交互、音画震联动与连击打击感（Juice） |
+| **阶段 4：容器桥接、测试与发布** | `shared/xhs-bridge.js` 接入、`tests/*.test.js` 全绿、`publish-assets/` 与离线 ZIP | `minitool-zip-builder`、`redapp-cli` | 校验离线 ZIP 合规性与体积预算，完成小红书创服平台配置与提审发布 |
+
+> **Skill 加载铁律**：进入任一阶段前，先读取该阶段对应 Skill 的 `SKILL.md` 再动手设计或写代码；若同时跨多个阶段（如重构 UI + 补强手感），则并行加载对应 Skill。
+

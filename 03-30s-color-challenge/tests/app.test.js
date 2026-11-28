@@ -53,9 +53,10 @@ async function flush() { for (let i = 0; i < 30; i++) await Promise.resolve(); }
 async function setup(options = {}) {
   const { root, ids } = parseBody(readFileSync(path.join(assets, '../index.html'), 'utf8'));
   const events = {}, timeouts = new Map(), intervals = new Map(); let id = 0, now = 1000, frame;
-  const calls = { vibrate: [], score: [], keep: [], writes: [], intervals: [], tones: [], gains: [], renders: [], logs: [] };
+  const calls = { vibrate: [], score: [], keep: [], writes: [], intervals: [], tones: [], gains: [], renders: [], posters: [], tempFiles: [], savedImages: [], shares: [], notes: [], logs: [] };
   const document = { body: root, hidden: false, documentElement: new Element('html'),
-    getElementById: x => ids[x], createElement: x => new Element(x), createDocumentFragment: () => new Element('#fragment'),
+    getElementById: x => ids[x], createElement: x => new Element(x), createElementNS: (_, x) => new Element(x), createDocumentFragment: () => new Element('#fragment'),
+    querySelectorAll: s => root.querySelectorAll(s),
     addEventListener(k, f) { (events[k] ||= []).push(f); } };
   const param = () => ({ value: 1, setValueAtTime(v) { this.value = v; }, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} });
   class AudioContext {
@@ -74,7 +75,11 @@ async function setup(options = {}) {
     setKeepScreenOn: async data => { calls.keep.push(data.keepScreenOn); },
     submitScore: async data => { calls.score.push(data); if (options.rankError) throw { errCode: options.rankError }; return { score: data.score }; },
     getRankList: async () => { if (options.rankError) throw { errCode: options.rankError }; return { data: [] }; },
-    getMyRank: async () => ({ status: 'NO_SCORE', rank: null, score: null })
+    getMyRank: async () => ({ status: 'NO_SCORE', rank: null, score: null }),
+    writeTempFile: async data => { calls.tempFiles.push(data); return { filePath: 'xhsfile://tmp/poster.png' }; },
+    saveImageToPhotosAlbum: async data => { calls.savedImages.push(data); return { errMsg: 'saveImageToPhotosAlbum:ok' }; },
+    share: async data => { calls.shares.push(data); return { errMsg: 'share:ok' }; },
+    postNote: async data => { calls.notes.push(data); return { errMsg: 'postNote:ok' }; }
   };
   if (options.noRank) delete sdk.getRankList;
   const ctx = { document, AudioContext, console: { warn: (...a) => calls.logs.push(a), log() {} },
@@ -85,8 +90,11 @@ async function setup(options = {}) {
     setInterval(f, ms) { intervals.set(++id, f); calls.intervals.push(ms); return id; }, clearInterval(i) { intervals.delete(i); } };
   if (options.noAudio) delete ctx.AudioContext;
   ctx.window = ctx; vm.createContext(ctx);
-  for (const name of ['shades-data', 'color-math', 'xhs-bridge', 'audio-haptics']) vm.runInContext(readFileSync(path.join(assets, name + '.js'), 'utf8'), ctx);
-  ctx.ColorChallenge.Render = { renderLipstickSwatch: (...a) => calls.renders.push(a) };
+  for (const name of ['shades-data', 'color-math', 'xhs-bridge', 'ui-icons', 'audio-haptics']) vm.runInContext(readFileSync(path.join(assets, name + '.js'), 'utf8'), ctx);
+  ctx.ColorChallenge.Render = {
+    renderLipstickSwatch: (...a) => calls.renders.push(a),
+    renderResultPoster: payload => { calls.posters.push(payload); return 'data:image/png;base64,MOCKPOSTER'; }
+  };
   const math = ctx.ColorChallenge.Math, scheduler = math.createQuestionScheduler; let question;
   math.createQuestionScheduler = (seed, family) => { const gen = scheduler(seed, family); return { nextQuestion: n => (question = gen.nextQuestion(n)) }; };
   vm.runInContext(readFileSync(process.env.APP_UNDER_TEST || path.join(assets, 'app.js'), 'utf8'), ctx); await flush();
@@ -130,20 +138,20 @@ test('family filters actual questions, practice excluded from leaderboard and in
   assert.ok(t.ids['family-mode-hint'].textContent.includes('不计入总榜')); t.ids['btn-start-endless'].click();
   for (let i = 0; i < 15; i++) { const q = t.question; assert.ok((q.type === 'A' ? q.target.id : q.shadeId).startsWith('5')); await t.answer(); await t.advance(200); }
   await t.advance(60000); assert.equal(t.calls.score.length, 0); assert.ok(t.ids['result-pk-code'].parentNode.classList.contains('is-hidden'));
-  t.ids['btn-same-seed'].click(); assert.ok(t.ids['hud-mode-tag'].textContent.includes('浆果梅子'));
+  t.ids['btn-retry'].click(); assert.ok(t.ids['hud-mode-tag'].textContent.includes('浆果梅子'));
 });
 test('daily replay remains daily, seed/order stable, submits board 2 and updates ladder', async () => {
   const t = await setup(); t.ids['btn-start-daily'].click(); const first = JSON.stringify(t.question);
   await t.answer(); await t.advance(60000); assert.equal(t.calls.score[0].board, 2);
-  t.ids['btn-same-seed'].click(); assert.equal(JSON.stringify(t.question), first); assert.ok(t.ids['hud-mode-tag'].textContent.includes('今日同题赛'));
+  t.ids['btn-retry'].click(); assert.equal(JSON.stringify(t.question), first); assert.ok(t.ids['hud-mode-tag'].textContent.includes('今日同题赛'));
   t.ids['btn-quit-play'].click(); assert.equal(t.ids['ladder-games-text'].textContent, '已试炼 1 局'); assert.equal(t.ids['ladder-dots'].children.length, 9);
 });
 test('hero preview dots, collection open/close/selection and saved unlocks', async () => {
   const t = await setup({ saved: { bestScore: 900, unlockedShades: ['101', '201', 'bad'], soundEnabled: false } });
   assert.equal(t.ids['btn-sound-home'].textContent, '音效关'); t.ids['hero-dots'].children[1].click(); assert.ok(t.ids['hero-shade-name'].textContent.includes('蓝调正红'));
-  assert.equal(t.ids['collection-count-label'].textContent, '已点亮 2 / 28'); t.ids['btn-open-collection'].click();
+  assert.equal(t.ids['collection-count-label'].textContent, '已点亮 2 / 60'); t.ids['btn-open-collection'].click();
   assert.equal(t.ids['collection-modal'].classList.contains('is-hidden'), false);
-  const buttons = t.ids['collection-grid-scroll'].querySelectorAll('[data-shade-id]'); assert.equal(buttons.length, 28);
+  const buttons = t.ids['collection-grid-scroll'].querySelectorAll('[data-shade-id]'); assert.equal(buttons.length, 60);
   buttons.find(x => x.getAttribute('data-shade-id') === '201').click(); assert.ok(t.ids['collection-preview-name'].textContent.includes('蓝调正红'));
   assert.equal(buttons.filter(x => !x.disabled).length, 2); t.ids['btn-collection-close'].click(); assert.ok(t.ids['collection-modal'].classList.contains('is-hidden'));
 });
@@ -178,5 +186,58 @@ test('background frames do not decrement remaining game time', async () => {
   const before = t.ids['timer-num'].textContent; await t.visibility(true); await t.advance(5000);
   assert.equal(t.ids['timer-num'].textContent, before); await t.visibility(false); await t.advance(100);
   assert.equal(t.ids['timer-num'].textContent, '29.8s');
+});
+test('result page removes same-seed button and supports save poster, share card, and postNote with filled template', async () => {
+  const t = await setup();
+  assert.equal(t.ids['btn-same-seed'], undefined);
+  t.ids['btn-start-endless'].click();
+  await t.answer(); await t.advance(200);
+  await t.answer(); await t.advance(60000);
+
+  t.ids['btn-save-poster'].click(); await flush();
+  assert.equal(t.calls.posters.length, 1);
+  assert.equal(t.calls.tempFiles.length, 1);
+  assert.equal(t.calls.savedImages.length, 1);
+  assert.equal(t.calls.savedImages[0].filePath, 'xhsfile://tmp/poster.png');
+  assert.ok(t.ids['result-action-toast'].textContent.includes('保存到相册'));
+
+  t.ids['btn-share-card'].click(); await flush();
+  assert.equal(t.calls.shares.length, 1);
+  assert.equal(t.calls.shares[0].type, 'card');
+
+  t.ids['btn-post-note'].click(); await flush();
+  assert.equal(t.calls.notes.length, 1);
+  const note = t.calls.notes[0];
+  assert.equal(note.pageType, 'photo_publish');
+  assert.equal(note.mediaInfo.image_resources[0].url, 'xhsfile://tmp/poster.png');
+  assert.ok(note.title.length > 0 && note.title.length <= 20);
+  assert.ok(!/\{\w+\}/.test(note.title) && !/\{\w+\}/.test(note.content));
+  assert.ok(note.content.includes(t.ids['result-tier-name'].textContent));
+  assert.ok(note.content.includes('2'));
+});
+test('share card degrades gracefully on client versions older than 9.53', async () => {
+  const t = await setup({ version: 9520001 });
+  t.ids['btn-start-endless'].click(); await t.advance(60000);
+  t.ids['btn-share-card'].click(); await flush();
+  assert.equal(t.calls.shares.length, 0);
+  assert.ok(t.ids['result-action-toast'].textContent.includes('9.53'));
+});
+test('60-shade catalog has unique realistic lipstick colors, unlock badge, and next-tier motivation', async () => {
+  const t = await setup();
+  const shades = t.ctx.ColorChallenge.Data.LIPSTICK_SHADES;
+  assert.equal(shades.length, 60);
+  assert.equal(new Set(shades.map(s => s.id)).size, 60);
+  assert.equal(new Set(shades.map(s => s.name)).size, 60);
+  assert.equal(new Set(shades.map(s => s.hex.toUpperCase())).size, 60);
+  for (const s of shades) {
+    const rgb = t.ctx.ColorChallenge.Math.hexToRgb(s.hex);
+    assert.ok(rgb.r >= rgb.g + 16 && rgb.r >= rgb.b + 12, `Unrealistic lipstick color: ${s.id} ${s.hex}`);
+  }
+  t.ids['btn-start-endless'].click();
+  await t.answer(true);
+  assert.ok(!t.ids['unlock-badge'].classList.contains('is-hidden'));
+  assert.ok(t.ids['unlock-badge'].textContent.includes('已收录'));
+  await t.advance(60000);
+  assert.ok(t.ids['result-next-tier'].textContent.includes('仅差'));
 });
 (async () => { let failed = 0; for (const { name, run } of tests) { try { await run(); console.log('PASS', name); } catch (error) { failed++; console.error('FAIL', name, error.stack); } } if (failed) process.exitCode = 1; console.log(`${tests.length - failed}/${tests.length} passed`); })();

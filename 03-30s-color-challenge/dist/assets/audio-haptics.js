@@ -353,8 +353,9 @@
     var now = Date.now();
     if (now - lastVibrateMs < 60) return;
     lastVibrateMs = now;
-    if (CC.Bridge && typeof CC.Bridge.vibrateShort === 'function') {
-      CC.Bridge.vibrateShort(type);
+    var bridge = CC.Bridge || (global.RednoteBridge && global.RednoteBridge.getActive());
+    if (bridge && typeof bridge.vibrateShort === 'function') {
+      bridge.vibrateShort(type);
     }
   }
 

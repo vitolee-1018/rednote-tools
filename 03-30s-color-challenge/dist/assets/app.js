@@ -4,7 +4,10 @@
   var CC = global.ColorChallenge = global.ColorChallenge || {};
   var Data = CC.Data;
   var CMath = CC.Math;
-  var Bridge = CC.Bridge;
+  var Bridge = CC.Bridge = global.RednoteBridge.create({
+    storageKey: 'cc_profile_v1',
+    defaultNoteTitle: '30秒口红色感大挑战'
+  });
   var Render = CC.Render;
   var Audio = CC.Audio;
 
@@ -87,7 +90,9 @@
     playCorrect: document.getElementById('play-correct-cnt'),
     playMaxCombo: document.getElementById('play-max-combo'),
     playStage: document.getElementById('play-stage-label'),
+    juiceSparks: document.getElementById('juice-sparks'),
     scoreBurst: document.getElementById('score-burst'),
+    unlockBadge: document.getElementById('unlock-badge'),
     countdownBig: document.getElementById('countdown-big'),
 
     pkBanner: document.getElementById('pk-banner'),
@@ -130,6 +135,7 @@
     resultTierEn: document.getElementById('result-tier-en'),
     resultTierName: document.getElementById('result-tier-name'),
     resultPercentile: document.getElementById('result-percentile'),
+    resultNextTier: document.getElementById('result-next-tier'),
     resultScoreBig: document.getElementById('result-score-big'),
     resultPkBox: document.getElementById('result-pk-box'),
     meterAVal: document.getElementById('meter-a-val'),
@@ -143,8 +149,11 @@
     mistakeSection: document.getElementById('mistake-section'),
     mistakeList: document.getElementById('mistake-list'),
     resultPkCode: document.getElementById('result-pk-code'),
+    resultActionToast: document.getElementById('result-action-toast'),
+    btnSavePoster: document.getElementById('btn-save-poster'),
+    btnShareCard: document.getElementById('btn-share-card'),
+    btnPostNote: document.getElementById('btn-post-note'),
     btnRetry: document.getElementById('btn-retry'),
-    btnSameSeed: document.getElementById('btn-same-seed'),
     btnResultRank: document.getElementById('btn-result-rank'),
     btnBackHome: document.getElementById('btn-back-home'),
     btnFollowGuide: document.getElementById('btn-follow-guide'),
@@ -197,6 +206,137 @@
 
   var followGuideShownThisSession = false;
   var followGuideTimerId = 0;
+  var resultToastTimerId = 0;
+  var unlockBadgeTimerId = 0;
+  var sparksTimerId = 0;
+  var resultActionBusy = false;
+  var lastResultReport = null;
+  var lastNoteTemplateIdx = -1;
+
+  // 发笔记随机文案模板库（占位符将替换为当前局真实战绩）
+  var NOTE_TEMPLATES = [
+    {
+      title: '30秒口红色感挑战！我是{tier}',
+      content: '30秒口红色号挑战我选对了{correct}个，拿下{score}分，段位鉴定为「{tier}」！最高连击{maxCombo}x，平均{avgReact}秒锁定一支💄{pkHint}\n\n烂番茄和赤茶橘你们真的分得清吗？点下方小工具测测你的段位👇\n#口红试色 #30秒口红色感大挑战 #色感测试'
+    },
+    {
+      title: '测出「{tier}」！谁能赢我',
+      content: '这也太上头了！刚在《30秒口红色感大挑战》答对{correct}题、拿到{score}分，喜提「{tier}」称号✨ 姐妹色微差真的太考验眼力了！{pkHint}\n\n敢不敢点开小工具和我比一比？评论区晒出你的段位👇\n#30秒口红色感大挑战 #口红色号 #姐妹色挑战'
+    },
+    {
+      title: '30秒选对{correct}支口红什么水平？',
+      content: '本来以为自己很懂口红，结果后面直接进入姐妹色地狱微差😂 最终战绩：选对{correct}个 / {score}分 / 最高{maxCombo}连击，定级「{tier}」！{pkHint}\n\n快叫闺蜜或对象点小工具来测，看看谁是直男审美天花板👇\n#口红试色 #色感挑战 #30秒口红色感大挑战'
+    },
+    {
+      title: '色感报告：{tier} {score}分',
+      content: '今日{modeLabel}打卡完成🎨 30秒内火速选对{correct}支口红，平均反应{avgReact}s，最终段位「{tier}」（{score}分）！{pkHint}\n\n点下方小工具直接开测，测测你是「人间潘通」还是「素颜色感萌新」👇\n#潘通色卡 #口红色感测试 #30秒口红色感大挑战'
+    },
+    {
+      title: '{score}分！挑战全网鉴色高手',
+      content: '谁说口红涂手上都长得一样？！我在30秒口红色感大挑战里选对了{correct}个，飙到{maxCombo}x连击，拿下「{tier}」🔥{pkHint}\n\n不服来战，点小工具立刻开一局，评论区交作业👇\n#口红试色挑战 #30秒口红色感大挑战 #美妆小游戏'
+    }
+  ];
+
+  function fillTemplate(str, vars) {
+    return String(str).replace(/\{(\w+)\}/g, function (_, key) {
+      return vars[key] !== undefined ? String(vars[key]) : '';
+    });
+  }
+
+  function buildRandomNoteDraft(report) {
+    var idx = Math.floor(Math.random() * NOTE_TEMPLATES.length);
+    if (NOTE_TEMPLATES.length > 1 && idx === lastNoteTemplateIdx) {
+      idx = (idx + 1) % NOTE_TEMPLATES.length;
+    }
+    lastNoteTemplateIdx = idx;
+    var tpl = NOTE_TEMPLATES[idx];
+    var vars = {
+      correct: report.correctCount,
+      score: report.score,
+      tier: report.tierName,
+      maxCombo: report.maxCombo,
+      avgReact: report.avgReact,
+      modeLabel: report.modeLabel,
+      pkHint: report.pkCode
+        ? '（同题挑战码：' + report.pkCode + '，进游戏输入就能打同一套题！）'
+        : '（本次挑战的是' + report.modeLabel + '）'
+    };
+    return {
+      title: fillTemplate(tpl.title, vars).slice(0, 20),
+      content: fillTemplate(tpl.content, vars).slice(0, 1000)
+    };
+  }
+
+  function showResultActionToast(text, isOk) {
+    if (!el.resultActionToast) return;
+    if (resultToastTimerId) global.clearTimeout(resultToastTimerId);
+    el.resultActionToast.textContent = text;
+    el.resultActionToast.classList.remove('is-hidden', 'is-ok', 'is-err');
+    el.resultActionToast.classList.add(isOk ? 'is-ok' : 'is-err');
+    resultToastTimerId = global.setTimeout(function () {
+      el.resultActionToast.classList.add('is-hidden');
+    }, 3000);
+  }
+
+  function setResultActionButtonsDisabled(disabled) {
+    resultActionBusy = !!disabled;
+    [el.btnSavePoster, el.btnShareCard, el.btnPostNote].forEach(function (btn) {
+      if (btn) btn.disabled = resultActionBusy;
+    });
+  }
+
+  function generateCurrentPosterDataUrl() {
+    if (!lastResultReport || typeof Render.renderResultPoster !== 'function') return '';
+    return Render.renderResultPoster(lastResultReport);
+  }
+
+  async function handleSavePoster() {
+    if (resultActionBusy || !lastResultReport) return;
+    Audio.unlock();
+    Audio.playTap();
+    setResultActionButtonsDisabled(true);
+    try {
+      var dataUrl = generateCurrentPosterDataUrl();
+      var res = await Bridge.saveImageToAlbum(dataUrl);
+      showResultActionToast((res && res.message) || '操作完成', !!(res && res.ok));
+    } finally {
+      setResultActionButtonsDisabled(false);
+    }
+  }
+
+  async function handleShareCard() {
+    if (resultActionBusy) return;
+    Audio.unlock();
+    Audio.playTap();
+    setResultActionButtonsDisabled(true);
+    try {
+      var res = await Bridge.shareMiniToolCard();
+      if (res && res.message) {
+        showResultActionToast(res.message, !!res.ok);
+      }
+    } finally {
+      setResultActionButtonsDisabled(false);
+    }
+  }
+
+  async function handlePostNote() {
+    if (resultActionBusy || !lastResultReport) return;
+    Audio.unlock();
+    Audio.playTap();
+    setResultActionButtonsDisabled(true);
+    try {
+      var dataUrl = generateCurrentPosterDataUrl();
+      var draft = buildRandomNoteDraft(lastResultReport);
+      var res = await Bridge.postResultNote({
+        title: draft.title,
+        content: draft.content,
+        imageDataUrl: dataUrl
+      });
+      showResultActionToast((res && res.message) || '操作完成', !!(res && res.ok));
+    } finally {
+      setResultActionButtonsDisabled(false);
+    }
+  }
 
   var rankSupported = false;
   var rankUi = {
@@ -271,6 +411,23 @@
       global.clearTimeout(followGuideTimerId);
       followGuideTimerId = 0;
     }
+    if (resultToastTimerId) {
+      global.clearTimeout(resultToastTimerId);
+      resultToastTimerId = 0;
+    }
+    if (unlockBadgeTimerId) {
+      global.clearTimeout(unlockBadgeTimerId);
+      unlockBadgeTimerId = 0;
+    }
+    if (sparksTimerId) {
+      global.clearTimeout(sparksTimerId);
+      sparksTimerId = 0;
+    }
+    if (el.unlockBadge) el.unlockBadge.classList.add('is-hidden');
+    if (el.juiceSparks) el.juiceSparks.textContent = '';
+    if (el.resultActionToast) {
+      el.resultActionToast.classList.add('is-hidden');
+    }
   }
 
   function setRankButtonsVisible(visible) {
@@ -313,13 +470,14 @@
   }
 
   function refreshCollection() {
+    var total = Data.LIPSTICK_SHADES.length;
     var count = profile.unlockedShades.length;
-    el.collectionCount.textContent = '已点亮 ' + count + ' / 28';
-    el.collectionSub.textContent = '已点亮 ' + count + ' / 28 支 · 点击已解锁色号实时试色';
-    el.collectionBar.style.width = (count / Data.LIPSTICK_SHADES.length * 100) + '%';
+    el.collectionCount.textContent = '已点亮 ' + count + ' / ' + total;
+    el.collectionSub.textContent = '已点亮 ' + count + ' / ' + total + ' 支 · 点击已解锁色号实时试色';
+    el.collectionBar.style.width = (total > 0 ? (count / total * 100) : 0) + '%';
     var chips = el.collectionStrip.querySelectorAll('.mini-chip');
     for (var c = 0; c < chips.length; c += 1) {
-      var shade = Data.LIPSTICK_SHADES[Math.floor(c * Data.LIPSTICK_SHADES.length / chips.length)];
+      var shade = Data.LIPSTICK_SHADES[Math.floor(c * total / chips.length)];
       chips[c].style.backgroundColor = shade.hex;
       chips[c].classList.toggle('is-locked', profile.unlockedShades.indexOf(shade.id) === -1);
     }
@@ -328,15 +486,25 @@
   function renderCollection() {
     el.collectionGrid.textContent = '';
     Data.SHADE_FAMILIES.slice(1).forEach(function (family) {
+      var familyShades = Data.getShadesByFamily(family.key);
+      var unlockedInFamily = familyShades.filter(function (s) {
+        return profile.unlockedShades.indexOf(s.id) !== -1;
+      }).length;
       var group = document.createElement('div');
       group.className = 'col-family-group';
       var title = document.createElement('div');
       title.className = 'col-family-title';
-      title.textContent = family.label;
+      var labelSpan = document.createElement('span');
+      labelSpan.textContent = family.label;
+      var progSpan = document.createElement('span');
+      progSpan.className = 'col-family-progress tabular-nums';
+      progSpan.textContent = unlockedInFamily + ' / ' + familyShades.length;
+      title.appendChild(labelSpan);
+      title.appendChild(progSpan);
       group.appendChild(title);
       var grid = document.createElement('div');
       grid.className = 'col-grid';
-      Data.getShadesByFamily(family.key).forEach(function (shade) {
+      familyShades.forEach(function (shade) {
         var unlocked = profile.unlockedShades.indexOf(shade.id) !== -1;
         var wrap = document.createElement('div');
         wrap.className = 'col-item-wrap';
@@ -380,6 +548,40 @@
     element.classList.remove(className);
     void element.offsetWidth;
     element.classList.add(className);
+  }
+
+  function spawnJuiceSparks(isFever) {
+    if (!el.juiceSparks) return;
+    if (sparksTimerId) global.clearTimeout(sparksTimerId);
+    el.juiceSparks.textContent = '';
+    var count = isFever ? 12 : 7;
+    var palette = isFever ? ['#C69B53', '#F0CF85', '#C93B43'] : ['#C69B53', '#E8C988'];
+    var frag = document.createDocumentFragment();
+    for (var i = 0; i < count; i += 1) {
+      var dot = document.createElement('span');
+      dot.className = 'juice-spark';
+      var angle = (-Math.PI * 0.9) + (Math.PI * 0.8) * (i / Math.max(1, count - 1));
+      var dist = (isFever ? 44 : 28) + (i % 3) * 10;
+      dot.style.setProperty('--sx', Math.round(Math.cos(angle) * dist) + 'px');
+      dot.style.setProperty('--sy', Math.round(Math.sin(angle) * dist) + 'px');
+      dot.style.backgroundColor = palette[i % palette.length];
+      frag.appendChild(dot);
+    }
+    el.juiceSparks.appendChild(frag);
+    sparksTimerId = global.setTimeout(function () {
+      el.juiceSparks.textContent = '';
+    }, 520);
+  }
+
+  function showUnlockBadge(shade) {
+    if (!el.unlockBadge || !shade) return;
+    if (unlockBadgeTimerId) global.clearTimeout(unlockBadgeTimerId);
+    el.unlockBadge.textContent = 'NEW · 已收录 ' + shade.name;
+    el.unlockBadge.classList.remove('is-hidden');
+    animate(el.unlockBadge, 'is-pop');
+    unlockBadgeTimerId = global.setTimeout(function () {
+      el.unlockBadge.classList.add('is-hidden');
+    }, 1100);
   }
 
   // =========================================================
@@ -640,8 +842,12 @@
       el.scoreBurst.classList.remove('is-hidden');
       el.scoreBurst.classList.toggle('is-fever', feverMilestone);
       animate(el.scoreBurst, 'is-anim');
+      if (feverMilestone || reactionSec <= 1.0) {
+        spawnJuiceSparks(feverMilestone);
+      }
       if (q.type === 'A' && profile.unlockedShades.indexOf(q.target.id) === -1) {
         profile.unlockedShades.push(q.target.id);
+        showUnlockBadge(q.target);
         persistProfile();
       }
       updateHud();
@@ -784,6 +990,9 @@
     if (my.status === 'EXACT' && typeof my.rank === 'number') {
       var label = (board === 2) ? '今日同题榜第 ' + my.rank + ' 名' : '排行榜第 ' + my.rank + ' 名';
       el.resultPercentile.textContent = label + ' · 最高 ' + my.score + ' 分';
+      if (lastResultReport) {
+        lastResultReport.subline = el.resultPercentile.textContent;
+      }
     }
   }
 
@@ -813,6 +1022,12 @@
     el.resultScoreBig.textContent = String(state.score);
     el.resultPercentile.textContent = '色感表现参考值 ' + pct.toFixed(1) + '%（非真实排名）';
     if (state.family !== 'all') el.resultPercentile.textContent = '色系专场练习 · 不计入全色系榜';
+    if (el.resultNextTier) {
+      var nextTier = Data.getNextRankTier(state.score);
+      el.resultNextTier.textContent = nextTier
+        ? '距下一档「' + nextTier.name + '」仅差 ' + (nextTier.minScore - state.score) + ' 分'
+        : '已登顶最高段位 · 传说级四色视者';
+    }
     el.resultQuote.textContent = tier.quote;
 
     if (state.mode === 'daily') {
@@ -841,7 +1056,7 @@
         el.resultPkBox.textContent = '棋逢对手！与挑战者打成平手（' + state.score + ' 分）';
       } else {
         el.resultPkBox.classList.add('is-lose');
-        el.resultPkBox.textContent = '惜败 ' + (-diff) + ' 分（对手 ' + state.pkTarget.score + ' 分），点下方重打本套题复仇！';
+        el.resultPkBox.textContent = '惜败 ' + (-diff) + ' 分（对手 ' + state.pkTarget.score + ' 分），点下方再来一局继续冲分！';
       }
     } else {
       el.resultPkBox.classList.add('is-hidden');
@@ -906,9 +1121,38 @@
       el.mistakeSection.classList.add('is-hidden');
     }
 
-    el.resultPkCode.textContent = CMath.encodePkCode(state.seed, state.score);
+    var pkCode = CMath.encodePkCode(state.seed, state.score);
+    el.resultPkCode.textContent = pkCode;
     // 六位挑战码只编码种子和分数，不能代表色系专场。
     el.resultPkCode.parentNode.classList.toggle('is-hidden', state.family !== 'all');
+
+    var modeLabel = state.mode === 'daily'
+      ? '今日同题赛'
+      : (state.mode === 'pk'
+        ? '同题PK'
+        : (state.family === 'all' ? '无尽试炼' : Data.getFamilyMeta(state.family).shortLabel + '专场'));
+
+    lastResultReport = {
+      score: state.score,
+      correctCount: st.totalCorrect,
+      maxCombo: state.maxCombo,
+      avgReact: avgReact,
+      tierName: tier.name,
+      tierEn: tier.en,
+      tierHex: tier.hex,
+      kicker: el.resultKicker.textContent,
+      subline: el.resultPercentile.textContent,
+      summary: el.resultSummaryLine.textContent,
+      quote: tier.quote,
+      pkCode: state.family === 'all' ? pkCode : '',
+      isNewBest: isNewBest && state.score > 0,
+      modeLabel: modeLabel,
+      meters: [
+        { label: '口红试色鉴色准确度', valText: el.meterAVal.textContent, pct: accA !== null ? accA : 0 },
+        { label: '姐妹色微差辨析', valText: el.meterBVal.textContent, pct: accB !== null ? accB : 0 },
+        { label: '一眼锁定秒答率（≤1s）', valText: el.meterCVal.textContent, pct: snapPct }
+      ]
+    };
 
     // 自动静默提交至小红书原生排行榜（仅 9.51+ 已授权环境生效）
     if (state.mode !== 'pk' && state.family === 'all') {
@@ -1181,19 +1425,20 @@
       var target = ev.target;
       if (!target || !target.classList.contains('matrix-cell') || !state.currentQ || state.currentQ.type !== 'B') return;
       var idx = Number(target.getAttribute('data-idx'));
+      if (idx === state.currentQ.oddIndex) target.classList.add('is-correct');
       handleAnswer(idx === state.currentQ.oddIndex, { pickedIdx: idx });
     });
+
+    el.btnSavePoster.addEventListener('click', handleSavePoster);
+    el.btnShareCard.addEventListener('click', handleShareCard);
+    el.btnPostNote.addEventListener('click', handlePostNote);
 
     el.btnRetry.addEventListener('click', function () {
       if (state.mode === 'daily') {
         startGame('daily', CMath.getDailySeed(), null);
       } else {
-        startGame('endless', CMath.randomSeed18(), null);
+        startGame('endless', CMath.randomSeed18(), null, state.family);
       }
-    });
-
-    el.btnSameSeed.addEventListener('click', function () {
-      startGame(state.mode, state.seed, state.pkTarget, state.family);
     });
 
     el.btnBackHome.addEventListener('click', function () {
@@ -1242,6 +1487,9 @@
       document.documentElement.classList.add('supports-flex-gap');
     }
     syncViewportHeight();
+    if (global.RednoteIcons && typeof global.RednoteIcons.hydrate === 'function') {
+      global.RednoteIcons.hydrate(document);
+    }
 
     if (Data.LIPSTICK_SHADES && Data.LIPSTICK_SHADES.length > 0) {
       Render.renderLipstickSwatch(el.heroSwatchCanvas, Data.LIPSTICK_SHADES[0], 101, 112);
