@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>30秒口红色感大挑战</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; background: #FAF7F4; color: #1D1917; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI",
+                   "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -webkit-tap-highlight-color: transparent;
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+      overflow-x: hidden;
+    }
+    html { touch-action: manipulation; }
+    .app-shell {
+      min-height: 100vh;
+      min-height: var(--app-height, 100vh);
+      max-width: 460px;
+      margin: 0 auto;
+      padding-top: 56px;
+      padding-top: var(--header-safe-top, calc(var(--safe-area-inset-top, env(safe-area-inset-top, 0px)) + 52px));
+      padding-bottom: 0;
+      padding-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+      padding-left: 16px;
+      padding-right: 16px;
+      display: flex;
+      flex-direction: column;
+    }
+    .is-hidden { display: none !important; }
+    .masthead {
+      padding-top: 4px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid #EAE2DA;
+    }
+    .masthead-kicker {
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 11px;
+      letter-spacing: 1.6px;
+      color: #73665E;
+      text-transform: uppercase;
+    }
+    .masthead-title {
+      margin-top: 4px;
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      color: #1D1917;
+    }
+    .pantone-card {
+      background: #FFFFFF;
+      border: 1px solid #EAE2DA;
+      border-radius: 16px;
+      padding: 16px;
+      box-shadow: 0 8px 24px rgba(29, 25, 23, 0.05);
+    }
+    .hero-swatch-stage {
+      height: 112px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #F7E6D8 0%, #EFD3C0 100%);
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .hero-swatch-stroke {
+      width: 68%;
+      height: 40px;
+      border-radius: 24px 10px 20px 18px;
+      background: linear-gradient(90deg, #9F251E 0%, #B8332A 45%, #CD4438 82%, rgba(205, 68, 56, 0.25) 100%);
+      box-shadow: inset 0 6px 10px rgba(255, 255, 255, 0.34), 0 4px 10px rgba(140, 30, 24, 0.18);
+    }
+    .btn-primary {
+      width: 100%;
+      height: 52px;
+      border: none;
+      border-radius: 14px;
+      background: #C93B43;
+      color: #FFFFFF;
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+      cursor: pointer;
+    }
+  </style>
+  <link rel="stylesheet" href="./assets/style.css" />
+</head>
+<body>
+  <div class="app-shell" id="app-shell">
+    <!-- ================= HOME VIEW（9:15 静态可见首屏） ================= -->
+    <section id="view-home" class="view view-home" aria-label="色感测试首页">
+      <header class="masthead">
+        <div class="masthead-row">
+          <span class="masthead-kicker" id="home-kicker">PANTONE LAB · 每日同题赛</span>
+          <button type="button" id="btn-sound-home" class="btn-sound-pill touchable" aria-label="切换音效开关">音效开</button>
+        </div>
+        <h1 class="masthead-title">30秒口红色感大挑战</h1>
+        <p class="masthead-sub">口红试色鉴色 · 姐妹色微色差极速对比</p>
+      </header>
+
+      <!-- 评论区 / 挑战码接战横幅（默认隐藏） -->
+      <div id="pk-banner" class="pk-banner is-hidden" role="region" aria-label="同题战书">
+        <div class="pk-banner-badge">VS 同题战书</div>
+        <div class="pk-banner-info">
+          <div class="pk-banner-target" id="pk-banner-target">目标分数 0 分</div>
+          <div class="pk-banner-meta" id="pk-banner-meta">完全一致的题序与色号，30秒见高下</div>
+        </div>
+        <button type="button" id="btn-pk-start" class="btn-gold-sm">接受挑战</button>
+      </div>
+
+      <!-- 核心高定试炼预览卡（Zero-JS 可见） -->
+      <article class="pantone-card hero-card">
+        <div class="hero-card-top">
+          <span class="hero-tag">试炼预览</span>
+          <span class="hero-de" id="home-preview-de">28 支经典网红色号</span>
+        </div>
+
+        <div class="hero-swatch-stage" id="hero-swatch-stage">
+          <div class="hero-swatch-stroke" id="hero-static-swatch"></div>
+          <canvas id="hero-swatch-canvas" class="hero-canvas is-hidden" width="320" height="112"></canvas>
+        </div>
+
+        <div class="hero-card-foot">
+          <div class="hero-shade-info">
+            <div class="hero-shade-name" id="hero-shade-name">#101 烂番茄红 · 镜面水光</div>
+            <div class="hero-shade-desc" id="hero-shade-desc">点击右侧色点可抢先试色 · 第 10 题起进入地狱微差</div>
+          </div>
+          <div class="hero-dots" id="hero-dots" role="group" aria-label="快速切换预览色号">
+            <button type="button" class="hero-dot is-selected" data-shade-id="101" style="background:#B8332A;" aria-label="烂番茄红"></button>
+            <button type="button" class="hero-dot" data-shade-id="201" style="background:#B2182B;" aria-label="蓝调正红"></button>
+            <button type="button" class="hero-dot" data-shade-id="301" style="background:#B36B70;" aria-label="干枯玫瑰"></button>
+            <button type="button" class="hero-dot" data-shade-id="401" style="background:#BA7D6A;" aria-label="乌龙奶茶"></button>
+          </div>
+        </div>
+      </article>
+
+      <!-- 色系专场选择条（全色系 + 6 大经典口红色系专场玩法） -->
+      <div class="family-section">
+        <div class="section-mini-head">
+          <span class="section-mini-title">选择色系专场</span>
+          <span class="section-mini-hint" id="family-mode-hint">全色系综合 · 计入总榜</span>
+        </div>
+        <div class="family-pills-scroll" id="family-pills" role="group" aria-label="口红色系专场">
+          <button type="button" class="family-pill is-active" data-family="all"><span class="family-pill-dot" style="background:#C93B43;"></span><span>全色系</span></button>
+          <button type="button" class="family-pill" data-family="tomato"><span class="family-pill-dot" style="background:#B8332A;"></span><span>番茄橘棕</span></button>
+          <button type="button" class="family-pill" data-family="crimson"><span class="family-pill-dot" style="background:#B2182B;"></span><span>复古正红</span></button>
+          <button type="button" class="family-pill" data-family="rose"><span class="family-pill-dot" style="background:#B36B70;"></span><span>玫瑰豆沙</span></button>
+          <button type="button" class="family-pill" data-family="milktea"><span class="family-pill-dot" style="background:#BA7D6A;"></span><span>乌龙奶茶</span></button>
+          <button type="button" class="family-pill" data-family="berry"><span class="family-pill-dot" style="background:#8F2442;"></span><span>浆果梅子</span></button>
+          <button type="button" class="family-pill" data-family="coral"><span class="family-pill-dot" style="background:#E06B63;"></span><span>樱花西柚</span></button>
+        </div>
+      </div>
+
+      <!-- 单手拇指主操作区 -->
+      <div class="home-actions">
+        <button type="button" id="btn-start-endless" class="btn-primary touchable">
+          立即开始 30s 试炼
+        </button>
+
+        <div class="home-sub-actions">
+          <button type="button" id="btn-start-daily" class="btn-secondary touchable">
+            <span>今日同题赛</span>
+            <span class="pill-date" id="daily-date-badge">每日更新</span>
+          </button>
+          <button type="button" id="btn-open-pk-modal" class="btn-secondary touchable">
+            <span>输入挑战码 PK</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 底部高定填充模块 1：28 色口红收集图鉴 -->
+      <article class="pantone-card collection-entry-card touchable" id="btn-open-collection" role="button" tabindex="0">
+        <div class="card-row-between">
+          <div>
+            <div class="entry-kicker">SHADE ARCHIVE</div>
+            <div class="entry-title">高定口红色号图鉴</div>
+          </div>
+          <div class="entry-right">
+            <span class="entry-progress-num tabular-nums" id="collection-count-label">已点亮 0 / 28</span>
+            <span class="entry-chevron">›</span>
+          </div>
+        </div>
+        <div class="collection-mini-strip" id="collection-mini-strip" aria-hidden="true">
+          <span class="mini-chip" style="background:#B8332A;"></span>
+          <span class="mini-chip" style="background:#C94A32;"></span>
+          <span class="mini-chip" style="background:#B2182B;"></span>
+          <span class="mini-chip" style="background:#B36B70;"></span>
+          <span class="mini-chip" style="background:#BA7D6A;"></span>
+          <span class="mini-chip" style="background:#8F2442;"></span>
+          <span class="mini-chip" style="background:#E06B63;"></span>
+          <span class="mini-chip" style="background:#DF8E9B;"></span>
+        </div>
+        <div class="collection-bar-track">
+          <div class="collection-bar-fill" id="collection-bar-fill"></div>
+        </div>
+        <div class="entry-sub" id="collection-sub-hint">局内答对口红色号即可永久点亮，随时进来试色赏析</div>
+      </article>
+
+      <!-- 底部高定填充模块 2：9 档段位晋升阶梯 + 排行榜入口 -->
+      <article class="pantone-card ladder-card">
+        <div class="card-row-between">
+          <div class="ladder-head-left">
+            <div class="entry-kicker">ACUITY RANKING</div>
+            <div class="entry-title" id="home-best-label">等待定级 · 首局解锁段位</div>
+          </div>
+          <button type="button" id="btn-home-rank" class="btn-rank-link touchable is-hidden">查看排行榜</button>
+        </div>
+        <div class="ladder-dots" id="ladder-dots" aria-hidden="true"></div>
+        <div class="ladder-foot">
+          <span class="ladder-next-text" id="ladder-next-text">目标下一档：直男审美天花板 → 人间潘通</span>
+          <span class="ladder-streak tabular-nums" id="ladder-games-text">已试炼 0 局</span>
+        </div>
+        <div class="entry-sub" id="rank-availability" role="status">正在检查排行榜…</div>
+      </article>
+
+      <!-- 页脚极简节奏提示 -->
+      <footer class="home-footer-tips" id="boot-status" role="status">
+        <span>30s 极速挑战</span>
+        <span class="tip-sep">·</span>
+        <span>连击加时翻倍</span>
+        <span class="tip-sep">·</span>
+        <span>每日 0 点刷新同题</span>
+      </footer>
+    </section>
+
+    <!-- ================= PLAYING VIEW（30s 核心答题循环） ================= -->
+    <section id="view-play" class="view view-play is-hidden" aria-label="答题进行中">
+      <header class="play-hud">
+        <div class="hud-top">
+          <div class="hud-left-group">
+            <button type="button" id="btn-quit-play" class="btn-ghost-sm touchable">退出</button>
+            <button type="button" id="btn-sound-play" class="btn-sound-pill touchable" aria-label="切换音效开关">音效开</button>
+          </div>
+          <div class="hud-mode-tag" id="hud-mode-tag">无尽试炼</div>
+          <div class="hud-score-box">
+            <span class="hud-label">SCORE</span>
+            <span class="hud-score tabular-nums" id="hud-score">0</span>
+          </div>
+        </div>
+
+        <!-- 倒计时条 + 连击区 -->
+        <div class="timer-row">
+          <div class="timer-track">
+            <div class="timer-fill" id="timer-fill"></div>
+          </div>
+          <div class="timer-num tabular-nums" id="timer-num">30.0s</div>
+          <div class="time-delta is-hidden" id="time-delta">+1.2s</div>
+        </div>
+
+        <div class="hud-meta-row">
+          <span class="hud-qnum tabular-nums" id="hud-qnum">Q1</span>
+          <span class="hud-combo is-hidden" id="hud-combo">COMBO ×2</span>
+          <span class="hud-pk-gap is-hidden" id="hud-pk-gap">VS 目标 0</span>
+        </div>
+      </header>
+
+      <!-- 核心答题潘通白卡（内底永久锁定纯白 #FFFFFF 防视错觉） -->
+      <div class="pantone-card play-card" id="play-card">
+        <div class="score-burst is-hidden tabular-nums" id="score-burst">+160</div>
+        <div class="countdown-big is-hidden tabular-nums" id="countdown-big">3</div>
+        <div class="q-header">
+          <span class="q-badge" id="q-type-badge">口红鉴色</span>
+          <span class="q-prompt" id="q-prompt">在肤色试色下，找出对应膏体色号</span>
+        </div>
+
+        <!-- 题型 A：口红鉴色 -->
+        <div id="stage-lipstick" class="stage-panel is-hidden">
+          <div class="swatch-frame">
+            <canvas id="lipstick-canvas" class="lipstick-canvas" width="320" height="148"></canvas>
+            <div class="swatch-finish-pill" id="lipstick-finish-pill">镜面水光</div>
+          </div>
+          <div class="lipstick-options" id="lipstick-options" role="group" aria-label="口红色号选项"></div>
+        </div>
+
+        <!-- 题型 B：口红微色差矩阵 -->
+        <div id="stage-matrix" class="stage-panel is-hidden">
+          <div class="matrix-meta">
+            <span id="matrix-grid-label">2 × 2 口红色盘</span>
+            <span id="matrix-de-label">入门辨色</span>
+          </div>
+          <div class="matrix-board-wrap">
+            <div class="matrix-board" id="matrix-board" role="group" aria-label="口红微色差色块矩阵"></div>
+          </div>
+        </div>
+
+        <!-- 局内即时文字反馈浮层 -->
+        <div class="feedback-toast is-hidden" id="feedback-toast" role="status"></div>
+      </div>
+
+      <!-- 答题页底部高定状态栏（平衡长屏比例，零干扰观色） -->
+      <div class="play-footer-strip">
+        <div class="play-stat-pill">
+          <span class="play-stat-k">已答对</span>
+          <span class="play-stat-v tabular-nums" id="play-correct-cnt">0 题</span>
+        </div>
+        <div class="play-stat-pill">
+          <span class="play-stat-k">最高连击</span>
+          <span class="play-stat-v tabular-nums" id="play-max-combo">0x</span>
+        </div>
+        <div class="play-stat-pill">
+          <span class="play-stat-k">当前节奏</span>
+          <span class="play-stat-v" id="play-stage-label">热身期</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= RESULT VIEW（高定色感体检战绩） ================= -->
+    <section id="view-result" class="view view-result is-hidden" aria-label="挑战结算">
+      <div class="pantone-card result-card">
+        <div class="result-swatch-head" id="result-swatch-head">
+          <div class="result-head-top">
+            <span class="result-kicker" id="result-kicker">COLOR ACUITY REPORT</span>
+            <span class="result-badge is-hidden" id="result-special-badge">NEW BEST</span>
+          </div>
+          <div class="result-tier-en" id="result-tier-en">BEAUTY EDITOR</div>
+        </div>
+
+        <div class="result-body">
+          <div class="result-title-row">
+            <div>
+              <h2 class="result-tier-name" id="result-tier-name">美妆区课代表</h2>
+              <div class="result-percentile" id="result-percentile">超越 82% 挑战者</div>
+            </div>
+            <div class="result-score-big tabular-nums" id="result-score-big">0</div>
+          </div>
+
+          <!-- PK 结果对照条（仅 PK 模式可见） -->
+          <div class="result-pk-box is-hidden" id="result-pk-box"></div>
+
+          <!-- 三维度色感体检仪 -->
+          <div class="result-meters">
+            <div class="meter-item">
+              <div class="meter-row">
+                <span>口红试色鉴色准确度</span>
+                <span class="tabular-nums" id="meter-a-val">--</span>
+              </div>
+              <div class="meter-track"><div class="meter-fill" id="meter-a-fill"></div></div>
+            </div>
+            <div class="meter-item">
+              <div class="meter-row">
+                <span>姐妹色微差辨析</span>
+                <span class="tabular-nums" id="meter-b-val">--</span>
+              </div>
+              <div class="meter-track"><div class="meter-fill" id="meter-b-fill"></div></div>
+            </div>
+            <div class="meter-item">
+              <div class="meter-row">
+                <span>一眼锁定秒答率（≤1s）</span>
+                <span class="tabular-nums" id="meter-c-val">--</span>
+              </div>
+              <div class="meter-track"><div class="meter-fill" id="meter-c-fill"></div></div>
+            </div>
+          </div>
+
+          <div class="result-summary-line tabular-nums" id="result-summary-line">
+            最高连击 0x · 平均反应 0.00s · 答对 0 题
+          </div>
+
+          <blockquote class="result-quote" id="result-quote"></blockquote>
+
+          <!-- 本局失误色号复盘（有失误时展示） -->
+          <div class="mistake-section is-hidden" id="mistake-section">
+            <div class="mistake-title">本局失误复盘</div>
+            <div class="mistake-list" id="mistake-list"></div>
+          </div>
+
+          <!-- 6位挑战码（禁用剪贴板 API，采用可选中文本引导长按复制） -->
+          <div class="pk-code-box">
+            <div class="pk-code-label">同题 6 位挑战码（长按码值选中复制给好友）</div>
+            <div class="pk-code-value selectable-text tabular-nums" id="result-pk-code">------</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="result-actions">
+        <button type="button" id="btn-retry" class="btn-primary touchable">再来一局 30s</button>
+        <div class="result-sub-actions">
+          <button type="button" id="btn-same-seed" class="btn-secondary touchable">重打本套题</button>
+          <button type="button" id="btn-result-rank" class="btn-secondary touchable is-hidden">排行榜</button>
+          <button type="button" id="btn-back-home" class="btn-secondary touchable">返回首页</button>
+        </div>
+        <button type="button" id="btn-follow-guide" class="btn-follow-text touchable">
+          喜欢这个小游戏？点右上角「···」关注作者蹲每日新题 ›
+        </button>
+      </div>
+    </section>
+  </div>
+
+  <!-- ================= 合规页内「关注作者」引导浮层（指向容器右上角 ··· → 关注） ================= -->
+  <div id="follow-guide-overlay" class="follow-overlay is-hidden" role="dialog" aria-modal="true" aria-labelledby="follow-guide-title">
+    <div class="follow-popover pantone-card" id="follow-popover">
+      <div class="follow-arrow" aria-hidden="true"></div>
+      <div class="follow-kicker">DAILY EDITION · 每日 0 点上新</div>
+      <h3 class="follow-title" id="follow-guide-title">点右上角「···」关注作者</h3>
+      <p class="follow-desc">每天 0 点更新全新口红同题赛，后续还会陆续上新更多小红书高颜值小游戏～</p>
+      <div class="follow-steps">
+        <span class="follow-step-pill">① 点右上角 ···</span>
+        <span class="follow-step-sep">→</span>
+        <span class="follow-step-pill is-accent">② 点作者旁「关注」</span>
+      </div>
+      <div class="follow-actions">
+        <button type="button" id="btn-follow-ok" class="btn-primary btn-follow-ok touchable">好哒，这就去关注</button>
+        <button type="button" id="btn-follow-mute" class="btn-follow-mute touchable">不再提示</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 高定 28 色口红图鉴试色 Modal ================= -->
+  <div id="collection-modal" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-labelledby="collection-modal-title">
+    <div class="modal-card collection-modal-card pantone-card">
+      <div class="rank-header">
+        <div>
+          <h3 class="modal-title" id="collection-modal-title">28 色口红收集图鉴</h3>
+          <div class="collection-modal-sub tabular-nums" id="collection-modal-sub">已点亮 0 / 28 支 · 点击已解锁色号实时试色</div>
+        </div>
+        <button type="button" id="btn-collection-close" class="btn-ghost-sm touchable">关闭</button>
+      </div>
+
+      <div class="collection-preview-box" id="collection-preview-box">
+        <canvas id="collection-preview-canvas" class="lipstick-canvas" width="320" height="106"></canvas>
+        <div class="collection-preview-bar">
+          <span class="collection-preview-name" id="collection-preview-name">#101 烂番茄红</span>
+          <span class="collection-preview-tag" id="collection-preview-tag">镜面水光 · 黄皮显白王者</span>
+        </div>
+      </div>
+
+      <div class="collection-grid-scroll" id="collection-grid-scroll"></div>
+    </div>
+  </div>
+
+  <!-- ================= 排行榜 Modal（小红书 9.51+ 原生排行榜） ================= -->
+  <div id="rank-modal" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-labelledby="rank-modal-title">
+    <div class="modal-card rank-modal-card pantone-card">
+      <div class="rank-header">
+        <h3 class="modal-title" id="rank-modal-title">口红色感排行榜</h3>
+        <button type="button" id="btn-rank-close" class="btn-ghost-sm touchable">关闭</button>
+      </div>
+
+      <div class="rank-board-tabs" id="rank-board-tabs" role="tablist">
+        <button type="button" class="rank-tab is-active" data-board="1" role="tab">无尽试炼榜</button>
+        <button type="button" class="rank-tab" data-board="2" role="tab">今日同题榜</button>
+      </div>
+
+      <div class="rank-period-tabs" id="rank-period-tabs">
+        <button type="button" class="rank-pill is-active" data-period="day">今日</button>
+        <button type="button" class="rank-pill" data-period="week">本周</button>
+        <button type="button" class="rank-pill" data-period="all">总榜</button>
+      </div>
+
+      <div class="rank-my-card" id="rank-my-card">
+        <span class="rank-my-label">我的成绩</span>
+        <span class="rank-my-val tabular-nums" id="rank-my-val">读取中…</span>
+      </div>
+
+      <div class="rank-list-scroll" id="rank-list-scroll">
+        <div class="rank-state-box" id="rank-state-box">正在加载榜单…</div>
+        <div class="rank-list" id="rank-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 页内挑战码输入 Modal ================= -->
+  <div id="pk-modal" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-labelledby="pk-modal-title">
+    <div class="modal-card pantone-card">
+      <h3 class="modal-title" id="pk-modal-title">输入好友 6 位挑战码</h3>
+      <p class="modal-desc">输入或粘贴好友战绩卡上的 6 位码，进入完全一致的同题 PK 局</p>
+      <input type="text"
+             id="pk-code-input"
+             class="pk-input selectable-text"
+             maxlength="8"
+             autocomplete="off"
+             autocorrect="off"
+             spellcheck="false"
+             placeholder="例如：K7M3P9" />
+      <p id="pk-input-error" class="pk-input-error is-hidden" role="alert"></p>
+      <div class="modal-actions">
+        <button type="button" id="btn-pk-cancel" class="btn-secondary touchable">取消</button>
+        <button type="button" id="btn-pk-confirm" class="btn-primary touchable">开启同题 PK</button>
+      </div>
+    </div>
+  </div>
+
+  <script defer src="./assets/shades-data.js"></script>
+  <script defer src="./assets/color-math.js"></script>
+  <script defer src="./assets/xhs-bridge.js"></script>
+  <script defer src="./assets/audio-haptics.js"></script>
+  <script defer src="./assets/canvas-render.js"></script>
+  <script defer src="./assets/app.js"></script>
+</body>
+</html>
