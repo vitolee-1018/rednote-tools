@@ -1,7 +1,11 @@
 # Stage 4：自动化测试、离线打包、真机预览与 `redapp` 送审
 
 > **目标**：零瑕疵交付离线 ZIP，通过真机扫码实测验收后安全送审，并规范走完 Git PR 合并流程。  
-> **必加载 Skill**：`minitool-zip-builder`、`redapp-cli`。
+> **必加载 Skill**：`minitool-zip-builder`、`redapp-cli`。  
+> **按需加载 Skill**：
+> - 测试策略与冒烟门禁：`qa-plan`、`smoke-check`、`regression-suite`、`test-evidence-review`
+> - 缺陷排查与长时稳定性：`bug-report`、`soak-test`（排查离线计时漂移、内存/定时器泄漏）
+> - 安全与发版门禁：`security-audit`（存档防篡改、输入边界与防刷分）、`release-checklist`、`cut`（发版前范围裁剪与收口）
 
 ---
 
@@ -38,9 +42,9 @@ node <game>/tests/app.test.js
 ## Step 4.3 `redapp-cli` 上传与强制真机扫码预览门禁
 1. **版本门禁**：执行 `node "<redapp-skill>/scripts/ensure-cli.mjs"` 确认 `status=current|installed|updated`。
 2. **预检与查重**：执行 `redapp config --source thirdAgent --agent` 与 `redapp list --source thirdAgent --page-num 1 --page-size 20 --agent`（更新已有工具需再查 `status` 和 `history` 确定新版本号）。
-3. **两阶段上传（dry-run → confirm）**：依次上传 `pkg`（ZIP）、`image`（icon）、`image`（cover），记录真实 `fileId` 与 `md5`。
+3. **两阶段上传（dry-run → confirm）**：依次上传 `pkg`（ZIP）、`image`（icon）、`image`（cover），记录真实 `fileId` 与 `md5`（注意：`redapp upload` **不接受** `--source` 参数）。
 4. **强制手机扫码预览**：
-   - 使用本次**最终待送审的 `pkgFileId`、`md5`、`iconFileId`、`version`** 生成 `preview.json`，执行 `redapp preview --dry-run` → `--confirm --qr-out <new-qr.png>`；
+   - 使用本次**最终待送审的 `pkgFileId`、`md5`、`iconFileId`、`version`** 生成 `preview.json`（注意：`redapp preview` **必须带** `--source thirdAgent`，且 JSON 仅允许 `appName, iconFileId, version, pkgFileId, md5` 5 个字段），执行 `redapp preview --source thirdAgent --file preview.json --dry-run --agent` → `--confirm <hash> --qr-out <new-qr.png> --agent`；
    - 将二维码发给用户，请用户在 **Android / iOS 真机小红书 App** 中重点实测：首屏胶囊避让、音效/震感、**保存战绩海报到相册是否完整无裁切**、分享卡片、发笔记唤起；
    - **铁律**：未收到用户明确回复「预览通过，可以送审」前，**绝不执行 `submit --confirm`**；若真机发现任何问题，修复后必须重新打包、重新上传、重新生成预览二维码再验！
 

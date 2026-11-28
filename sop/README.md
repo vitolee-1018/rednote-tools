@@ -19,13 +19,15 @@ flowchart LR
 
 ## 5 阶段 SOP 路由与门禁总表
 
-| 阶段 | SOP 文档 | 必加载 Skill | 核心交付物 | 出口门禁（必须全部满足才能进入下一阶段） |
-| --- | --- | --- | --- | --- |
-| **Stage 1** | [01-discovery-and-design.md](./01-discovery-and-design.md) | `game-design-theory`、`higgsfield-game-generation`、`minitool-zip-builder` | `<game>/design.md` | 裂变锚点清晰；9:15 首屏布局明确；数值无死循环；上架名称/简介 JS `.length ≤ 14`；用户确认定稿 |
-| **Stage 2** | [02-architecture-and-dev.md](./02-architecture-and-dev.md) | `game-engine`、`game-developer`、`game-networking`（按需） | `dist/` 核心可玩 Demo、`shared/` 同步 | 核心循环可完整跑通；零外链/零外部音频文件；兼容 Chrome 61；接入 `shared/xhs-bridge.js` 与 `shared/ui-icons.js` |
-| **Stage 3** | [03-polish-and-assets.md](./03-polish-and-assets.md) | `game-ui-design`、`game-feel` | 音画震联动、3:4 战绩海报、`publish-assets/` | 结算页具备「保存/分享/发笔记/再来一局」；3:4 海报极端内容无裁切；本地矢量渲染产齐 1:1 图标 + 3:4 封面并获用户选定 |
-| **Stage 4** | [04-qa-and-release.md](./04-qa-and-release.md) | `minitool-zip-builder`、`redapp-cli` | `tests/*.test.js`、POSIX ZIP、PR、送审回执 | `sync-shared.mjs --check` 通过；回归测试 100% PASS；`audit_artifact.mjs` 0 warning；**真机扫码预览获用户明确通过**后再 `submit --confirm` |
-| **Stage 5** | [05-growth-and-ops.md](./05-growth-and-ops.md) | — | 推广图文排图 + ≤10 字标题文案 | 标题 ≤10 字；挂载小工具组件 + `#小红书小工具`；图文与当前线上版本功能 100% 一致；无违规导流/挂商品 |
+| 阶段 | SOP 文档 | 必加载 Skill | 按需 Skill（按品类/环节调用） | 核心交付物 | 出口门禁（必须全部满足才能进入下一阶段） |
+| --- | --- | --- | --- | --- | --- |
+| **Stage 1** | [01-discovery-and-design.md](./01-discovery-and-design.md) | `game-design-theory`、`minitool-zip-builder`、`balance-check` | `brainstorm`、`prototype-fast`、`design-system`、`design-review`、`puzzle` / `card-game` / `roguelike` / `visual-novel` 等 | `<game>/design.md` + 一页纸《玩法确认清单》 | 局终/挑战目标明确；数值产消总账与防套利通过；全量资产清单列齐；上架名称/简介 `.length ≤ 14`；**用户逐项确认全部玩法后方可进 Stage 2** |
+| **Stage 2** | [02-architecture-and-dev.md](./02-architecture-and-dev.md) | `game-engine`、`game-developer` | `save-systems`、`input-systems`、`audio-design`、`code-review`、`architecture-review`、`game-networking` | `dist/` 核心可玩 Demo、`shared/` 同步 | 核心循环跑通；零外链/零外部音频；兼容 Chrome 61；辅助栏位固定高度防棋盘跳动；核心引擎通过 `code-review` 与防套利/软锁单测 |
+| **Stage 3** | [03-polish-and-assets.md](./03-polish-and-assets.md) | `game-feel`、`game-ui-ux`、`game-ui-design` | `art-bible`、`asset-spec`、`create-game-assets`、`asset-audit`、`ux-design`、`ux-review`、`performance-optimization`、`perf-profile` | 音画震联动、手绘/矢量全套素材、3:4 海报、`publish-assets/` | 分享/发笔记入口前置显眼；全量文案无策划黑话；3:4 海报无裁切；全套美术素材（ChatGPT 生成图集+本地抠图 或 本地矢量）与图标封面获用户确认 |
+| **Stage 4** | [04-qa-and-release.md](./04-qa-and-release.md) | `minitool-zip-builder`、`redapp-cli` | `qa-plan`、`smoke-check`、`regression-suite`、`bug-report`、`soak-test`、`security-audit`、`release-checklist`、`cut` | `tests/*.test.js`、POSIX ZIP、PR、送审回执 | `sync-shared.mjs --check` 通过；回归测试 100% PASS；`audit_artifact.mjs` 0 warning；**真机扫码预览获用户明确通过**后再 `submit --confirm` |
+| **Stage 5** | [05-growth-and-ops.md](./05-growth-and-ops.md) | — | `showcase-video`、`patch-notes`、`write-changelog`、`playtest-report`、`retrospective` | 推广图文排图 + ≤10 字标题文案 | 标题 ≤10 字；挂载小工具组件 + `#小红书小工具`；图文与当前线上版本功能 100% 一致；无违规导流/挂商品 |
+
+> **Skill 加载规范**：本仓库已全局接入 `donchitos/claude-code-game-studios`、`gamedev-skills/awesome-gamedev-agent-skills`、`rehan-remade/universal-modder` 三套游戏研发 Skill 库（位于 `C:\Users\Administrator\.agents\skills\<name>\SKILL.md`）。进入各阶段时，按上表直接读取对应 `SKILL.md`；跨引擎（Godot/Unity/Unreal/Roblox）类 Skill 与离线 H5 无关，无需加载。
 
 ---
 

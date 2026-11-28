@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>猫猫甜品屋</title>
+  <style>
+    html,body{margin:0;padding:0;height:100%;background:#FDF6EC;color:#5B3E31;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+    .boot-shell{display:flex;flex-direction:column;height:100%;max-width:480px;margin:0 auto}
+  </style>
+  <link rel="stylesheet" href="./assets/style.css">
+</head>
+<body>
+  <div class="app-shell boot-shell" id="app-shell">
+    <!-- 串门参观模式横幅 -->
+    <div class="visit-banner" id="visit-banner">
+      <span id="visit-banner-text">正在串门参观好友的猫猫甜品屋</span>
+      <button type="button" class="mini-btn primary" id="btn-exit-visit">我也要开店</button>
+    </div>
+
+    <!-- 顶部精简 HUD（右侧留足宿主胶囊净空） -->
+    <header class="top-hud">
+      <div class="hud-pills">
+        <div class="hud-pill energy-pill" id="hud-energy"><span class="ui-ico ico-energy"></span><span id="hud-energy-val">100/100</span></div>
+        <div class="hud-pill star-pill" id="hud-star"><span class="ui-ico ico-star"></span><span id="hud-star-val">0</span></div>
+        <div class="hud-pill coin-pill" id="hud-coin"><span class="ui-ico ico-coin"></span><span id="hud-coin-val">20</span></div>
+        <div class="hud-pill" id="hud-cats"><span class="ui-ico ico-cat"></span><span id="hud-cats-val">1/6</span></div>
+      </div>
+      <button type="button" class="icon-btn" id="btn-mute" aria-label="声音开关">
+        <span class="ui-ico md ico-sound" id="mute-icon-slot"></span>
+      </button>
+    </header>
+
+    <!-- 呼噜治愈 Fever 进度条 -->
+    <div class="fever-strip" id="fever-strip" title="猫猫踩奶时间">
+      <div class="fever-fill" id="fever-fill"></div>
+    </div>
+
+    <!-- 上半屏：甜品店实景橱窗 Canvas -->
+    <section class="shop-stage" id="shop-stage" aria-label="猫猫甜品店橱窗">
+      <canvas id="shop-canvas" width="360" height="150"></canvas>
+      <button type="button" class="tea-banner" id="btn-cat-tea"><span class="ui-ico ico-tea"></span>蹭杯猫猫茶 +20</button>
+      <div class="shop-actions">
+        <button type="button" class="shop-chip share-chip" id="btn-top-photo"><span class="ui-ico ico-camera"></span>晒小店</button>
+      </div>
+      <div class="shop-bark" id="shop-bark" role="status">正在准备奶油烤箱与猫猫店员…</div>
+    </section>
+
+    <!-- 营业连单礼盒进度 + 定时补给 & 成就快捷入口 -->
+    <div class="streak-bar" id="streak-bar">
+      <div class="streak-pill" id="streak-pill"><span class="ui-ico ico-gift"></span><span id="streak-val">连单礼盒 0/5</span></div>
+      <div class="streak-actions">
+        <button type="button" class="mini-pill-btn" id="btn-open-supply"><span class="ui-ico ico-clock"></span>补给<span class="red-dot" id="dot-supply"></span></button>
+        <button type="button" class="mini-pill-btn" id="btn-open-ach"><span class="ui-ico ico-medal"></span>成就<span class="red-dot" id="dot-ach"></span></button>
+      </div>
+    </div>
+
+    <!-- 神秘探店 VIP 限时加急单（触发时自动显示） -->
+    <div class="vip-banner" id="vip-banner"></div>
+
+    <!-- 中间条：3 个顾客订单 + 今日限定品鉴单 -->
+    <section class="order-bar" id="order-bar" aria-label="顾客订单"></section>
+
+    <!-- 下半屏：6×7 正方形大格棋盘 Canvas -->
+    <main class="board-wrap" id="board-wrap">
+      <canvas id="board-canvas" width="336" height="392"></canvas>
+    </main>
+
+    <!-- 底部导航栏 / 选中物品与合成路线条 -->
+    <footer class="bottom-bar" id="bottom-bar">
+      <div class="nav-row" id="nav-row">
+        <button type="button" class="nav-btn" id="nav-fridge">
+          <span class="ui-ico lg ico-fridge"></span>
+          <span>冰箱</span>
+          <span class="nav-sub" id="nav-fridge-sub">0/4</span>
+        </button>
+        <button type="button" class="nav-btn" id="nav-renovate">
+          <span class="ui-ico lg ico-shop"></span>
+          <span>装修<span class="red-dot" id="dot-renovate"></span></span>
+          <span class="nav-sub" id="nav-renovate-sub">0/10</span>
+        </button>
+        <button type="button" class="nav-btn" id="nav-cats">
+          <span class="ui-ico lg ico-cat"></span>
+          <span>猫咪</span>
+          <span class="nav-sub" id="nav-cats-sub">1/6</span>
+        </button>
+        <button type="button" class="nav-btn" id="nav-dex">
+          <span class="ui-ico lg ico-dex"></span>
+          <span>图鉴<span class="red-dot" id="dot-dex"></span></span>
+          <span class="nav-sub" id="nav-dex-sub">1/20</span>
+        </button>
+        <button type="button" class="nav-btn" id="nav-rank">
+          <span class="ui-ico lg ico-trophy"></span>
+          <span>榜单</span>
+          <span class="nav-sub">排名</span>
+        </button>
+      </div>
+
+      <div class="item-strip" id="item-strip">
+        <div class="item-meta">
+          <div class="item-title" id="strip-title">麦香面团 · 烘焙 Lv.1</div>
+          <div class="item-chain-hint" id="strip-hint">面团 → 可颂 → 蛋挞</div>
+        </div>
+        <div class="strip-actions" id="strip-actions"></div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- 通用底部抽屉弹窗（装修 / 猫咪 / 图鉴 / 冰箱 / 今日品鉴 / 榜单 / 剧情 / 改名） -->
+  <div class="modal-mask" id="modal-mask">
+    <div class="modal-sheet" id="modal-sheet">
+      <div class="modal-header">
+        <h2 class="modal-title" id="modal-title">面板</h2>
+        <button type="button" class="icon-btn" id="btn-modal-close" aria-label="关闭">
+          <span data-icon="close" data-icon-size="16"></span>
+        </button>
+      </div>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- 3:4 拍立得探店打卡模式全屏层 -->
+  <div class="photo-overlay" id="photo-overlay">
+    <div class="photo-top">
+      <button type="button" class="mini-btn" id="btn-photo-back">← 返回小店</button>
+      <div style="display:flex;align-items:center;">
+        <button type="button" class="mini-btn" id="btn-photo-auto"><span data-icon="sparkles" data-icon-size="13"></span> 自动排位</button>
+        <button type="button" class="mini-btn" id="btn-photo-rename">改店名</button>
+      </div>
+    </div>
+    <div class="photo-preview-wrap">
+      <canvas id="photo-canvas" width="540" height="720"></canvas>
+    </div>
+    <div class="photo-tools">
+      <div class="photo-row" id="photo-filter-row"></div>
+      <div class="photo-row" id="photo-dessert-row"></div>
+      <div class="photo-row" id="photo-sticker-row"></div>
+      <div class="photo-actions">
+        <button type="button" class="photo-action-btn" id="btn-photo-save">
+          <span data-icon="save" data-icon-size="15"></span>保存
+        </button>
+        <button type="button" class="photo-action-btn" id="btn-photo-share">
+          <span data-icon="share" data-icon-size="15"></span>分享好友
+        </button>
+        <button type="button" class="photo-action-btn primary" id="btn-photo-note">
+          <span data-icon="note" data-icon-size="15"></span>发笔记
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 新手教程引导浮层（含「跳过」与「下一步」双按钮） -->
+  <div class="tut-overlay" id="tut-overlay" aria-modal="true" role="dialog">
+    <div class="tut-card" id="tut-card">
+      <div class="tut-head">
+        <img class="tut-avatar" id="tut-avatar" alt="蛋挞店长">
+        <div class="tut-head-text">
+          <div class="tut-step-badge" id="tut-step-badge">新手引导 1/5</div>
+          <h3 class="tut-title" id="tut-title">欢迎来到猫猫甜品屋！</h3>
+        </div>
+      </div>
+      <p class="tut-desc" id="tut-desc"></p>
+      <div class="tut-dots" id="tut-dots"></div>
+      <div class="tut-actions">
+        <button type="button" class="tut-btn-skip" id="btn-tut-skip">跳过</button>
+        <button type="button" class="tut-btn-next" id="btn-tut-next">下一步</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status"></div>
+
+  <script defer src="./assets/xhs-bridge.js"></script>
+  <script defer src="./assets/ui-icons.js"></script>
+  <script defer src="./assets/catalog.js"></script>
+  <script defer src="./assets/audio.js"></script>
+  <script defer src="./assets/merge-engine.js"></script>
+  <script defer src="./assets/bakery-painter.js"></script>
+  <script defer src="./assets/app.js"></script>
+</body>
+</html>
