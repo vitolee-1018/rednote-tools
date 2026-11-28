@@ -1,7 +1,12 @@
 # Stage 2：架构搭建、核心闭环与公共层复用
 
 > **目标**：快速跑通纯离线、零报错、兼容老机型的核心可玩 Demo，并完成仓库公共层接入。  
-> **必加载 Skill**：`game-engine`、`game-developer`、`game-networking`（仅涉及同题同步/对战逻辑时按需参考）。
+> **必加载 Skill**：`game-engine`、`game-developer`。  
+> **按需加载 Skill**：
+> - 离线存档与版本迁移：`save-systems`（序列化、原子落盘与结构升级，契合 `xhs.miniTool.Storage`）
+> - 触控交互与音效设计：`input-systems`（防误触/输入缓冲/拖拽响应）、`audio-design`（音量分贝、SFX 变体防听觉疲劳，指导 Web Audio 合成）
+> - 架构与代码评审：`architecture-review`、`code-review`、`router`（跨领域任务定位）
+> - 同题同步/挑战码：`game-networking`（仅涉及确定性种子/同题 PK 时按需参考）
 
 ---
 
@@ -53,18 +58,22 @@
 - **生命周期守卫**：
   - 监听 `document.visibilitychange`：切后台立即**冻结倒计时、挂起 `AudioContext`、停止心跳节拍、取消延时震动、关闭 `setKeepScreenOn(false)`**；
   - 退出/重开时统一调用 `clearTimers()` 清理全部 `rAF` / `setTimeout` / `setInterval`。
+- **防跳动与胶囊安全区铁律**：
+  - 棋盘/主舞台上下的所有辅助栏位（HUD、连单条、订单栏、底部选中条）必须**锁定固定高度（`height` + `flex-wrap: nowrap`）**，防止状态切换或文字换行导致棋盘上下抖动；
+  - 若顶层容器已通过 `--header-safe-top` 垂直避开宿主右上角 `···` 胶囊，顶栏右侧按钮（如静音键、分享键）**不再叠加右侧胶囊 padding**，直接贴右对齐。
 - **无剪贴板合规**：禁止调用 `navigator.clipboard` / `execCommand('copy')`，挑战码/口令区域添加 `.selectable-text` 引导长按选中复制。
 
 ## Step 2.4 结算页标配四动作与 `postNote` 约定
 每款游戏的结算页默认具备 4 个核心操作：
 1. **保存**：Canvas 2D 生成 3:4 战绩海报 → `Bridge.saveImageToAlbum(dataUrl)`（内部优先 `writeTempFile` + `saveImageToPhotosAlbum`）。
 2. **分享**：`Bridge.shareMiniToolCard()`（`9.53+` 调用 `share({ type: 'card' })`，低版本提示点右上角 `···`）。
-3. **发笔记**：内置 **5 套随机风格文案模板**（标题严格控制简短、自动替换战绩占位符、带话题），配合 3:4 战绩海报调用 `Bridge.postResultNote({ title, content, imageDataUrl })`（容器会自动挂载当前小工具，无需传 `appId`）。
+3. **发笔记**：内置 **8~10 套随机风格文案模板**（标题严格控制简短、自动替换战绩占位符），**正文末尾必须空一行（`\n\n`）另起一行写话题**以便小红书编辑器准确识别，且**用户自发分享只带 `#<游戏名>` 这 1 个专属话题**（不带 `#小红书小工具` 等创作者推广激励标签），配合 3:4 战绩海报调用 `Bridge.postResultNote({ title, content, imageDataUrl })`（容器会自动挂载当前小工具，无需传 `appId`）。
 4. **再来一局**：醒目主 CTA，0.2 秒一键无缝重开。
 
 ---
 
 ## Stage 2 出口门禁（Checklist）
 - [ ] 核心玩法完整跑通（开局 → 交互 → 计分/胜负 → 结算 → 重开）
+- [ ] 核心引擎已完成 `code-review` + 边界单测（覆盖经济防套利、成就/解锁防软锁、状态守卫）
 - [ ] `node scripts/sync-shared.mjs --check` 通过
 - [ ] 无外部网络请求、无违禁 Web API、无控制台报错

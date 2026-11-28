@@ -434,6 +434,127 @@
       }
     }
 
+    // =========================================================
+    // 6. 评论区晒图与快照串门（9.49+ interactionOpenApi）
+    // =========================================================
+    async function canUseCommentInteraction() {
+      var okVer = await isClientAtLeast(9490);
+      var miniTool = getMiniTool();
+      return !!(okVer && miniTool && typeof miniTool.interactionOpenApi === 'function');
+    }
+
+    async function postCommentWithSnapshot(options) {
+      var available = await canUseCommentInteraction();
+      if (!available) {
+        return { ok: false, reason: 'unavailable', message: '请更新小红书至 9.49+ 体验评论区晒店' };
+      }
+      var opts = options || {};
+      var miniTool = getMiniTool();
+      var payload = {
+        action: 'post_comment',
+        content: String(opts.content || '').slice(0, 300)
+      };
+
+      if (opts.imageDataUrl) {
+        var filePath = await writeImageToTempFile(opts.imageDataUrl);
+        if (filePath && filePath.indexOf('data:') !== 0) {
+          payload.media_bean = [{
+            media_type: 'image',
+            cover_image_url: filePath
+          }];
+        }
+      }
+
+      if (opts.snapshotObj && typeof opts.snapshotObj === 'object') {
+        try {
+          var snapStr = JSON.stringify(opts.snapshotObj);
+          // 严格守住 2KB 硬上限（预留安全余量至 1900 字符）
+          if (snapStr.length <= 1900) {
+            payload.miniToolSnapshotInfo = snapStr;
+          }
+        } catch (err) {
+          // 忽略非法快照对象
+        }
+      }
+
+      try {
+        var res = await miniTool.interactionOpenApi({
+          payload: payload,
+          saveToAlbum: opts.saveToAlbum !== false
+        });
+        return {
+          ok: true,
+          routed: !!(res && res.routed),
+          savedToAlbum: !!(res && res.savedToAlbum),
+          message: '已唤起评论区，快发图邀请大家来串门吧'
+        };
+      } catch (err2) {
+        console.warn('[comment] interactionOpenApi failed', err2 && err2.errCode, err2 && err2.errMsg);
+        return { ok: false, reason: 'failed', errCode: err2 && err2.errCode, message: '唤起评论区失败，请稍后重试' };
+      }
+    }
+
+    async function getLaunchSnapshot() {
+      var xhs = global.xhs;
+      var raw = null;
+      if (xhs && xhs.launchOptions && xhs.launchOptions.miniToolSnapshotInfo) {
+        raw = xhs.launchOptions.miniToolSnapshotInfo;
+      } else {
+        var miniTool = getMiniTool();
+        if (miniTool && typeof miniTool.getLaunchOptions === 'function') {
+          try {
+            var opts = await miniTool.getLaunchOptions();
+            raw = opts && opts.miniToolSnapshotInfo;
+          } catch (err) {
+            raw = null;
+          }
+        }
+      }
+      if (!raw) return null;
+      if (typeof raw === 'object') return raw;
+      if (typeof raw === 'string' && raw.length <= 2048) {
+        try {
+          var parsed = JSON.parse(raw);
+          return (parsed && typeof parsed === 'object') ? parsed : null;
+        } catch (err2) {
+          return null;
+        }
+      }
+      return null;
+    }
+
+    // =========================================================
+    // 7. 赞赏与赞赏挽留开关（9.53.3+ 内测，严格版本门禁）
+    // =========================================================
+    async function canUseRewardAuthor() {
+      var okVer = await isClientAtLeast(9533);
+      var miniTool = getMiniTool();
+      return !!(okVer && miniTool && typeof miniTool.rewardAuthor === 'function');
+    }
+
+    async function triggerRewardAuthor() {
+      var available = await canUseRewardAuthor();
+      if (!available) return { ok: false, reason: 'unavailable' };
+      try {
+        await getMiniTool().rewardAuthor();
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, reason: 'failed', errCode: err && err.errCode };
+      }
+    }
+
+    async function setCloseRetentionEnabled(enabled) {
+      var okVer = await isClientAtLeast(9533);
+      var miniTool = getMiniTool();
+      if (!okVer || !miniTool || typeof miniTool.setCloseRetentionEnabled !== 'function') return false;
+      try {
+        await miniTool.setCloseRetentionEnabled({ enabled: !!enabled });
+        return true;
+      } catch (err) {
+        return false;
+      }
+    }
+
     var instance = {
       getBuildVersion: getBuildVersion,
       getClientVersion: getClientVersion,
@@ -452,7 +573,13 @@
       writeImageToTempFile: writeImageToTempFile,
       saveImageToAlbum: saveImageToAlbum,
       shareMiniToolCard: shareMiniToolCard,
-      postResultNote: postResultNote
+      postResultNote: postResultNote,
+      canUseCommentInteraction: canUseCommentInteraction,
+      postCommentWithSnapshot: postCommentWithSnapshot,
+      getLaunchSnapshot: getLaunchSnapshot,
+      canUseRewardAuthor: canUseRewardAuthor,
+      triggerRewardAuthor: triggerRewardAuthor,
+      setCloseRetentionEnabled: setCloseRetentionEnabled
     };
     return instance;
   }
