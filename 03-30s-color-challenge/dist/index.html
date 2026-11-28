@@ -119,7 +119,7 @@
       <article class="pantone-card hero-card">
         <div class="hero-card-top">
           <span class="hero-tag">试炼预览</span>
-          <span class="hero-de" id="home-preview-de">28 支经典网红色号</span>
+          <span class="hero-de" id="home-preview-de">60 支经典网红色号</span>
         </div>
 
         <div class="hero-swatch-stage" id="hero-swatch-stage">
@@ -183,7 +183,7 @@
             <div class="entry-title">高定口红色号图鉴</div>
           </div>
           <div class="entry-right">
-            <span class="entry-progress-num tabular-nums" id="collection-count-label">已点亮 0 / 28</span>
+            <span class="entry-progress-num tabular-nums" id="collection-count-label">已点亮 0 / 60</span>
             <span class="entry-chevron">›</span>
           </div>
         </div>
@@ -263,7 +263,9 @@
 
       <!-- 核心答题潘通白卡（内底永久锁定纯白 #FFFFFF 防视错觉） -->
       <div class="pantone-card play-card" id="play-card">
+        <div class="juice-sparks" id="juice-sparks" aria-hidden="true"></div>
         <div class="score-burst is-hidden tabular-nums" id="score-burst">+160</div>
+        <div class="unlock-badge is-hidden" id="unlock-badge" role="status">NEW · 已收录</div>
         <div class="countdown-big is-hidden tabular-nums" id="countdown-big">3</div>
         <div class="q-header">
           <span class="q-badge" id="q-type-badge">口红鉴色</span>
@@ -327,6 +329,7 @@
             <div>
               <h2 class="result-tier-name" id="result-tier-name">美妆区课代表</h2>
               <div class="result-percentile" id="result-percentile">超越 82% 挑战者</div>
+              <div class="result-next-tier tabular-nums" id="result-next-tier"></div>
             </div>
             <div class="result-score-big tabular-nums" id="result-score-big">0</div>
           </div>
@@ -380,11 +383,28 @@
       </div>
 
       <div class="result-actions">
-        <button type="button" id="btn-retry" class="btn-primary touchable">再来一局 30s</button>
+        <div class="result-action-toast is-hidden" id="result-action-toast" role="status"></div>
+        <div class="result-social-actions" role="group" aria-label="战绩传播操作">
+          <button type="button" id="btn-save-poster" class="btn-action-card touchable">
+            <span class="action-icon" data-icon="save" data-icon-size="16" aria-hidden="true"></span>
+            <span>保存</span>
+          </button>
+          <button type="button" id="btn-share-card" class="btn-action-card touchable">
+            <span class="action-icon" data-icon="share" data-icon-size="16" aria-hidden="true"></span>
+            <span>分享</span>
+          </button>
+          <button type="button" id="btn-post-note" class="btn-action-card is-highlight touchable">
+            <span class="action-icon" data-icon="note" data-icon-size="16" aria-hidden="true"></span>
+            <span>发笔记</span>
+          </button>
+        </div>
+        <button type="button" id="btn-retry" class="btn-primary result-retry-btn touchable">
+          <span class="action-icon is-lg" data-icon="retry" data-icon-size="18" aria-hidden="true"></span>
+          <span>再来一局</span>
+        </button>
         <div class="result-sub-actions">
-          <button type="button" id="btn-same-seed" class="btn-secondary touchable">重打本套题</button>
-          <button type="button" id="btn-result-rank" class="btn-secondary touchable is-hidden">排行榜</button>
-          <button type="button" id="btn-back-home" class="btn-secondary touchable">返回首页</button>
+          <button type="button" id="btn-result-rank" class="btn-secondary btn-result-nav touchable is-hidden">排行榜</button>
+          <button type="button" id="btn-back-home" class="btn-secondary btn-result-nav touchable">返回首页</button>
         </div>
         <button type="button" id="btn-follow-guide" class="btn-follow-text touchable">
           喜欢这个小游戏？点右上角「···」关注作者蹲每日新题 ›
@@ -417,8 +437,8 @@
     <div class="modal-card collection-modal-card pantone-card">
       <div class="rank-header">
         <div>
-          <h3 class="modal-title" id="collection-modal-title">28 色口红收集图鉴</h3>
-          <div class="collection-modal-sub tabular-nums" id="collection-modal-sub">已点亮 0 / 28 支 · 点击已解锁色号实时试色</div>
+          <h3 class="modal-title" id="collection-modal-title">60 色口红收集图鉴</h3>
+          <div class="collection-modal-sub tabular-nums" id="collection-modal-sub">已点亮 0 / 60 支 · 点击已解锁色号实时试色</div>
         </div>
         <button type="button" id="btn-collection-close" class="btn-ghost-sm touchable">关闭</button>
       </div>
@@ -490,6 +510,7 @@
   <script defer src="./assets/shades-data.js"></script>
   <script defer src="./assets/color-math.js"></script>
   <script defer src="./assets/xhs-bridge.js"></script>
+  <script defer src="./assets/ui-icons.js"></script>
   <script defer src="./assets/audio-haptics.js"></script>
   <script defer src="./assets/canvas-render.js"></script>
   <script defer src="./assets/app.js"></script>
