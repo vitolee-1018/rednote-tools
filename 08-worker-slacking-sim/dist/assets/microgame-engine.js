@@ -41,6 +41,20 @@
     return (fnv1a32('slacking_v3_' + String(dateKey)) & 0x3FFFF) || 1;
   }
 
+  function isYesterdayBeijing(prevDateKey, curDateKey) {
+    if (!/^\d{8}$/.test(String(prevDateKey || '')) || !/^\d{8}$/.test(String(curDateKey || ''))) {
+      return false;
+    }
+    var py = Number(prevDateKey.slice(0, 4));
+    var pm = Number(prevDateKey.slice(4, 6)) - 1;
+    var pd = Number(prevDateKey.slice(6, 8));
+    var cy = Number(curDateKey.slice(0, 4));
+    var cm = Number(curDateKey.slice(4, 6)) - 1;
+    var cd = Number(curDateKey.slice(6, 8));
+    var diff = Date.UTC(cy, cm, cd) - Date.UTC(py, pm, pd);
+    return diff === 86400000;
+  }
+
   function clamp(min, max, val) {
     return Math.max(min, Math.min(max, val));
   }
@@ -96,7 +110,8 @@
 
   // 生成一整局（或按需）确定的关卡调度器
   function buildStageDescriptor(stageIndex, seed, prevSceneId) {
-    var rng = createMulberry32((seed ^ Math.imul(stageIndex, 2654435761)) >>> 0);
+    var stageSeed = ((seed ^ Math.imul(stageIndex, 2654435761)) >>> 0) || 1;
+    var rng = createMulberry32(stageSeed);
     var phase = getStagePhase(stageIndex);
 
     // Boss 关固定节点: 5, 10, 15，无尽模式每 5 关轮换
@@ -106,6 +121,7 @@
       var bTiming = computeStageTiming(boss.baseTime, true, phase.speed);
       return {
         stageIndex: stageIndex,
+        stageSeed: stageSeed,
         isBoss: true,
         boss: boss,
         scene: null,
@@ -117,14 +133,14 @@
       };
     }
 
-    // 常规关：前 24 关尽量不重复骨架与场景
+    // 常规关：相邻不重复
     var pool = Catalog.SCENES.filter(function (s) { return s.id !== prevSceneId; });
     var pickIdx = Math.floor(rng() * pool.length);
     var scene = pool[pickIdx];
     var variant = getVariantLevel(stageIndex, rng);
     var timing = computeStageTiming(scene.baseTime, false, phase.speed);
 
-    // 第 6 关起 30% 概率叠加 1 个突发捣乱词条
+    // 第 6 关起 32% 概率叠加 1 个突发捣乱词条
     var modifier = null;
     if (stageIndex >= 6 && rng() < 0.32) {
       modifier = Catalog.MODIFIERS[Math.floor(rng() * Catalog.MODIFIERS.length)];
@@ -132,6 +148,7 @@
 
     return {
       stageIndex: stageIndex,
+      stageSeed: stageSeed,
       isBoss: false,
       boss: null,
       scene: scene,
@@ -169,10 +186,17 @@
     var calmRate = m.calmTotal > 0 ? m.calmPass / m.calmTotal : 0.5;
     var speedRate = m.speedTotal > 0 ? m.speedPass / m.speedTotal : 0.5;
 
+    var avgCps = typeof m.avgCps === 'number' ? m.avgCps : 3.5;
+    if (typeof m.avgCps !== 'number' && Array.isArray(m.cpsList) && m.cpsList.length > 0) {
+      var sum = 0;
+      for (var i = 0; i < m.cpsList.length; i += 1) sum += m.cpsList[i];
+      avgCps = sum / m.cpsList.length;
+    }
+
     var SL = Math.round(clamp(0, 100, 20 + 60 * slackRate + 10 * (m.perfectSlack || 0)));
     var PA = Math.round(clamp(0, 100, 15 + 55 * calmRate + 10 * (m.sanityLeft || 0)));
     var RB = Math.round(clamp(0, 100, 10 + 45 * (m.hitResistTrap ? 1 : 0) + 25 * (m.earlyInterrupt || 0) + 20 * (m.enteredEndless ? 1 : 0)));
-    var SP = Math.round(clamp(0, 100, 25 + 45 * Math.min(1, (m.avgCps || 3.5) / 6.5) + 20 * speedRate + 10 * Math.min(3, m.maxPhaseIdx || 0)));
+    var SP = Math.round(clamp(0, 100, 25 + 45 * Math.min(1, avgCps / 6.5) + 20 * speedRate + 10 * Math.min(3, m.maxPhaseIdx || 0)));
 
     return { SL: SL, PA: PA, RB: RB, SP: SP };
   }
@@ -338,6 +362,7 @@
     fnv1a32: fnv1a32,
     getBeijingDateKey: getBeijingDateKey,
     getDailySeed: getDailySeed,
+    isYesterdayBeijing: isYesterdayBeijing,
     getStagePhase: getStagePhase,
     formatVirtualClock: formatVirtualClock,
     computeStageTiming: computeStageTiming,

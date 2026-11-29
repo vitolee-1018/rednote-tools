@@ -116,4 +116,37 @@ test('6. Note templates comply with #game-only tag rule and <= 20 char title', (
   });
 });
 
+test('7. Regression: stageSeed determinism, isYesterdayBeijing streak, and cpsList tag calc', () => {
+  const d1 = Engine.buildStageDescriptor(6, 7777, 'S01');
+  const d2 = Engine.buildStageDescriptor(6, 7777, 'S01');
+  assert.equal(d1.stageSeed, d2.stageSeed);
+  assert.ok(d1.stageSeed > 0);
+
+  assert.equal(Engine.isYesterdayBeijing('20261128', '20261129'), true);
+  assert.equal(Engine.isYesterdayBeijing('20261130', '20261201'), true);
+  assert.equal(Engine.isYesterdayBeijing('20261126', '20261129'), false);
+  assert.equal(Engine.isYesterdayBeijing('', '20261129'), false);
+
+  const tags = Engine.computeBehaviorTags({
+    slackTotal: 2, slackPass: 2, perfectSlack: 2,
+    calmTotal: 2, calmPass: 2, sanityLeft: 3,
+    speedTotal: 2, speedPass: 2, cpsList: [6.0, 6.5],
+    maxPhaseIdx: 2, enteredEndless: true
+  });
+  assert.equal(tags.SL, 100);
+  assert.equal(tags.PA, 100);
+  assert.ok(tags.SP >= 95, `SP expected >= 95, got ${tags.SP}`);
+  assert.ok(tags.RB >= 30, `RB expected >= 30 with enteredEndless, got ${tags.RB}`);
+});
+
+test('8. Regression: Chrome 61 CSS compliance (no inset: 0 or flex/grid gap)', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const css = fs.readFileSync(path.join(__dirname, '../dist/assets/style.css'), 'utf8');
+  const html = fs.readFileSync(path.join(__dirname, '../dist/index.html'), 'utf8');
+  assert.ok(!/\binset\s*:/i.test(css), 'style.css must not use inset: (unsupported in Chrome 61)');
+  assert.ok(!/\bgap\s*:/i.test(css), 'style.css must not use gap: (unsupported in Chrome 61)');
+  assert.ok(!/\bgap\s*:/i.test(html), 'index.html must not use gap: (unsupported in Chrome 61)');
+});
+
 console.log(`\nALL ${passed} TESTS PASSED`);

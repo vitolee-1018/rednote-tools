@@ -210,7 +210,10 @@
 }
 .stage-overlay {
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   z-index: 20;
   display: flex;
   flex-direction: column;
@@ -397,12 +400,13 @@
   color: #475569;
 }
 .res-tags-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  margin: 10px 0;
+  display: flex;
+  flex-wrap: wrap;
+  margin: 8px -3px;
 }
 .tag-mini {
+  width: calc(50% - 6px);
+  margin: 3px;
   background: #F8FAFC;
   border: 2px solid #18181B;
   border-radius: 8px;
@@ -411,6 +415,38 @@
   font-weight: 800;
   display: flex;
   justify-content: space-between;
+}
+.spot-grid {
+  display: flex;
+  flex-wrap: wrap;
+  width: 100%;
+  margin: 4px -4px 0;
+}
+.spot-grid .mg-btn {
+  width: calc(50% - 8px);
+  margin: 4px;
+  padding: 12px 8px;
+  font-size: 14px;
+}
+.dex-tabs {
+  display: flex;
+  margin-bottom: 10px;
+}
+.dex-tabs > * + * {
+  margin-left: 6px;
+}
+.dex-tab-btn {
+  flex: 1;
+  height: 32px;
+  border: 2px solid #18181B;
+  border-radius: 8px;
+  background: #FFF;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.dex-tab-btn.is-active {
+  background: #FFE033;
 }
 .res-prescription {
   background: #FEF9C3;
@@ -468,6 +504,7 @@
   cursor: pointer;
 }
 .res-btn.is-yellow { background: #FFE033; }
+.res-btn:disabled { opacity: 0.55; }
 .res-bottom-links {
   display: flex;
   justify-content: space-around;
@@ -486,7 +523,10 @@
 /* Modal 弹窗 */
 .modal-backdrop {
   position: fixed;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   background: rgba(15, 23, 42, 0.55);
   z-index: 40;
   display: flex;
@@ -528,7 +568,10 @@
 /* 03 胶囊精准关注浮层 */
 .follow-overlay {
   position: fixed;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   background: rgba(15, 23, 42, 0.45);
   z-index: 50;
 }
@@ -571,7 +614,10 @@
 /* 切后台回神保护 */
 .resume-guard {
   position: fixed;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   background: rgba(15, 23, 42, 0.5);
   z-index: 60;
   display: flex;

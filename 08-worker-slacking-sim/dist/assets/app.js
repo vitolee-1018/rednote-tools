@@ -95,10 +95,13 @@
   var followShownThisSession = false;
   var pendingPk = null;
   var lastReport = null;
+  var actionBusy = false;
 
   var run = {
     active: false,
     paused: false,
+    pauseStartMs: 0,
+    resumeTimerId: 0,
     mode: 'normal', // normal | daily | pk
     seed: 1,
     stageIndex: 1,
@@ -128,6 +131,8 @@
   function clearAllTimers() {
     if (run.timerId) { global.clearTimeout(run.timerId); run.timerId = 0; }
     if (run.rafId) { global.cancelAnimationFrame(run.rafId); run.rafId = 0; }
+    if (run.resumeTimerId) { global.clearInterval(run.resumeTimerId); run.resumeTimerId = 0; }
+    el.resumeGuard.classList.add('is-hidden');
     if (typeof run.cleanupStage === 'function') {
       try { run.cleanupStage(); } catch (e) {}
       run.cleanupStage = null;
@@ -406,7 +411,7 @@
 
       body.appendChild(b1);
       body.appendChild(b2);
-    });
+    }, { closable: false });
   }
 
   // =========================================================
@@ -415,9 +420,10 @@
   function buildPlayUI(desc) {
     el.stageContent.innerHTML = '';
     var shakeCls = (desc.modifier && desc.modifier.id === 'MOD_SHAKE') ? ' is-shake' : '';
+    var stageRng = Engine.createMulberry32(desc.stageSeed);
 
     if (desc.isBoss) {
-      return buildBossUI(desc, shakeCls);
+      return buildBossUI(desc, shakeCls, stageRng);
     }
 
     var s = desc.scene;
@@ -431,10 +437,13 @@
     body.className = 'mg-body';
     el.stageContent.appendChild(body);
 
-    // 1. 单点秒切
+    // 1. 单点秒切（按总时长比例缩放巡视窗 + 防挂机 + Lv.3 假弹窗拦截）
     if (s.skeleton === 'switch') {
       var isExcel = false;
       var bossComing = false;
+      var excelHoldMs = 0;
+      var lastTickMs = 0;
+      var popupBlocked = (v >= 3);
       var roleBox = Renderer.createSpriteElement(s.roleKey, 84);
       var statusTxt = document.createElement('div');
       statusTxt.style.fontWeight = '900';
@@ -444,9 +453,14 @@
       var swBtn = document.createElement('button');
       swBtn.type = 'button';
       swBtn.className = 'mg-btn is-green' + shakeCls;
-      swBtn.textContent = '切换成正经工作表';
+      swBtn.textContent = popupBlocked ? '❌ 先关掉「砍一刀」弹窗！' : '切换成正经工作表';
       swBtn.addEventListener('click', function () {
         AudioFX.playTap();
+        if (popupBlocked) {
+          popupBlocked = false;
+          swBtn.textContent = '切换成正经工作表';
+          return;
+        }
         isExcel = !isExcel;
         statusTxt.textContent = isExcel ? s.fakeScreen : s.realScreen;
         swBtn.textContent = isExcel ? '切回摸鱼！' : '切换成正经工作表';
@@ -457,30 +471,40 @@
 
       return {
         onTick: function (elapsed) {
-          var danger = (elapsed > 1100 && elapsed < 2100) || (v >= 2 && elapsed > 2700 && elapsed < 3600);
+          var dt = lastTickMs ? (elapsed - lastTickMs) : 16;
+          lastTickMs = elapsed;
+          if (isExcel) excelHoldMs += dt;
+
+          var p = elapsed / run.stageTotalMs;
+          var danger1 = p > 0.22 && p < 0.46;
+          var danger2 = v >= 2 && p > 0.62 && p < 0.86;
+          var danger = danger1 || danger2;
           if (danger && !bossComing) {
             bossComing = true;
             AudioFX.playAlert();
             statusTxt.style.color = '#FF3B5C';
+            statusTxt.textContent = (danger2 ? '⚠️ 回马枪来了！' : '⚠️ 查岗来了！') + (isExcel ? s.fakeScreen : s.realScreen);
           } else if (!danger && bossComing) {
             bossComing = false;
             statusTxt.style.color = '#18181B';
+            statusTxt.textContent = isExcel ? s.fakeScreen : s.realScreen;
           }
-          if (danger && !isExcel && elapsed > 1650 && elapsed < 2100) {
-            finishStage(false, false);
-          }
-          if (v >= 2 && elapsed > 3150 && elapsed < 3600 && !isExcel) {
+          if ((p > 0.34 && p < 0.46 && !isExcel) || (v >= 2 && p > 0.74 && p < 0.86 && !isExcel)) {
             finishStage(false, false);
           }
         },
-        onTimeout: function () { finishStage(true, isExcel); }
+        onTimeout: function () {
+          // 防开局直接一直挂机 Excel 躺赢（超 75% 全程空表发呆）
+          var campedTooLong = excelHoldMs > run.stageTotalMs * 0.78;
+          finishStage(!campedTooLong, !campedTooLong && excelHoldMs < run.stageTotalMs * 0.58);
+        }
       };
     }
 
     // 2. 精准卡点
     if (s.skeleton === 'timing') {
       var clockEl = document.createElement('div');
-      clockEl.style.fontSize = '34px';
+      clockEl.style.fontSize = '30px';
       clockEl.style.fontWeight = '900';
       clockEl.style.marginBottom = '16px';
       var targetMs = Math.round(run.stageTotalMs * 0.62);
@@ -572,21 +596,19 @@
       body.appendChild(Renderer.createSpriteElement(s.roleKey, 74));
       body.appendChild(trapBtn);
 
-      var calmBtn = null;
       if (v >= 3) {
-        // Lv3 反转变体：必须点中真正的忍耐键
-        calmBtn = document.createElement('button');
+        var calmBtn = document.createElement('button');
         calmBtn.type = 'button';
         calmBtn.className = 'mg-btn is-green';
         calmBtn.style.marginTop = '12px';
-        calmBtn.textContent = s.calmText + '（点我！）';
+        calmBtn.textContent = s.calmText + '（必须点我！）';
         calmBtn.addEventListener('click', function () { finishStage(true, true); });
         body.appendChild(calmBtn);
       }
 
       return {
         onTick: function (elapsed) {
-          if (v >= 2 && elapsed > run.stageTotalMs * 0.45) {
+          if (v >= 2 && elapsed > run.stageTotalMs * 0.42) {
             trapBtn.textContent = s.baitText;
             var dx = Math.sin(elapsed / 180) * 45;
             trapBtn.style.transform = 'translateX(' + dx.toFixed(0) + 'px)';
@@ -622,7 +644,7 @@
         wordEl.textContent = s.buzzwords[taps % s.buzzwords.length] + '！';
         progEl.textContent = taps + ' / ' + target;
         if (taps >= target) {
-          var elapsedSec = Math.max(0.5, (now - run.stageStartMs) / 1000);
+          var elapsedSec = Math.max(0.5, (now - run.stageStartMs - run.stagePausedAccum) / 1000);
           run.metrics.cpsList.push(taps / elapsedSec);
           finishStage(true, true);
         }
@@ -634,10 +656,11 @@
       return { onTimeout: function () { finishStage(false, false); } };
     }
 
-    // 6. 左右滑躲避
+    // 6. 左右滑躲避（使用确定性 stageRng，保证每日/PK 一致）
     if (s.skeleton === 'dodge') {
-      var lane = 1; // 0, 1, 2
-      var hazardLane = Math.floor(Math.random() * 3);
+      var lane = 1;
+      var hazardLane = Math.floor(stageRng() * 3);
+      var curved = false;
       var hint = document.createElement('div');
       hint.style.fontWeight = '900';
       hint.style.marginBottom = '10px';
@@ -668,8 +691,10 @@
 
       return {
         onTick: function (elapsed) {
-          if (v >= 2 && elapsed > run.stageTotalMs * 0.45 && elapsed < run.stageTotalMs * 0.52) {
-            hazardLane = (hazardLane + 1) % 3;
+          if (v >= 2 && !curved && elapsed > run.stageTotalMs * 0.45) {
+            curved = true;
+            hazardLane = (hazardLane + (stageRng() < 0.5 ? 1 : 2)) % 3;
+            AudioFX.playAlert();
             hint.textContent = '🌀 拐弯追杀！快躲第 ' + (hazardLane + 1) + ' 泳道！';
           }
         },
@@ -679,7 +704,7 @@
       };
     }
 
-    // 7. 长按稳控
+    // 7. 长按稳控（避免 Pointer/Touch 双触发，注册 window 释放防粘连）
     if (s.skeleton === 'holdBalance') {
       var holding = false;
       var holdMs = 0;
@@ -696,11 +721,24 @@
       holdBtn.textContent = s.btnLabel;
       var startH = function (e) { e.preventDefault(); holding = true; };
       var stopH = function () { holding = false; };
-      holdBtn.addEventListener('pointerdown', startH);
-      holdBtn.addEventListener('pointerup', stopH);
-      holdBtn.addEventListener('pointercancel', stopH);
-      holdBtn.addEventListener('touchstart', startH, { passive: false });
-      holdBtn.addEventListener('touchend', stopH);
+      if (global.PointerEvent) {
+        holdBtn.addEventListener('pointerdown', startH);
+        holdBtn.addEventListener('pointerleave', stopH);
+        global.addEventListener('pointerup', stopH);
+        global.addEventListener('pointercancel', stopH);
+        run.cleanupStage = function () {
+          global.removeEventListener('pointerup', stopH);
+          global.removeEventListener('pointercancel', stopH);
+        };
+      } else {
+        holdBtn.addEventListener('touchstart', startH, { passive: false });
+        global.addEventListener('touchend', stopH);
+        global.addEventListener('touchcancel', stopH);
+        run.cleanupStage = function () {
+          global.removeEventListener('touchend', stopH);
+          global.removeEventListener('touchcancel', stopH);
+        };
+      }
 
       body.appendChild(Renderer.createSpriteElement(s.propKey, 76));
       body.appendChild(meter);
@@ -721,11 +759,11 @@
       };
     }
 
-    // 8. 迷宫走位 / 10. 滑块拒接 / 9. 涂抹擦除 / 11. 装死静止 / 12. 真假辨识
+    // 8. 迷宫走位 / 10. 滑块拒接
     if (s.skeleton === 'maze' || s.skeleton === 'swipeReject') {
       var isSwipe = s.skeleton === 'swipeReject';
       var steps = 0;
-      var needSteps = isSwipe ? 3 : 4;
+      var needSteps = isSwipe ? (v >= 2 ? 4 : 3) : (v >= 2 ? 5 : 4);
       var card = document.createElement('div');
       card.style.padding = '14px';
       card.style.border = '2.5px solid #18181B';
@@ -751,13 +789,23 @@
       return { onTimeout: function () { finishStage(false, false); } };
     }
 
+    // 9. 涂抹擦除（必须按下拖动或点击才生效，防鼠标悬停误过）
     if (s.skeleton === 'erase') {
       var rubs = 0;
+      var rubbing = false;
       var targetRubs = v >= 2 ? 7 : 5;
       var box = document.createElement('div');
       box.className = 'mg-btn is-red';
-      box.textContent = '🧽 点/抹掉：' + s.eraseLabel + ' (0/' + targetRubs + ')';
+      box.textContent = '🧽 按住涂抹：' + s.eraseLabel + ' (0%)';
+      var onRubDown = function () { rubbing = true; };
+      var onRubUp = function () { rubbing = false; };
+      box.addEventListener('pointerdown', onRubDown);
+      global.addEventListener('pointerup', onRubUp);
+      run.cleanupStage = function () {
+        global.removeEventListener('pointerup', onRubUp);
+      };
       box.addEventListener('pointermove', function () {
+        if (!rubbing) return;
         rubs += 1;
         box.textContent = '🧽 已擦除 ' + Math.min(100, Math.round((rubs / (targetRubs * 3)) * 100)) + '%';
         if (rubs >= targetRubs * 3) finishStage(true, true);
@@ -773,6 +821,7 @@
       return { onTimeout: function () { finishStage(false, false); } };
     }
 
+    // 11. 装死静止（P0 修复：用 run.cleanupStage 确保早死也能移除监听，绝不泄漏到下一关！）
     if (s.skeleton === 'freeze') {
       var msg = document.createElement('div');
       msg.style.fontSize = '18px';
@@ -781,31 +830,34 @@
       msg.textContent = '🤫 ' + s.alertText + '（别碰屏幕！）';
       var onTouch = function () { finishStage(false, false); };
       el.stageContent.addEventListener('pointerdown', onTouch);
+      run.cleanupStage = function () {
+        el.stageContent.removeEventListener('pointerdown', onTouch);
+      };
       body.appendChild(Renderer.createSpriteElement(s.roleKey, 86));
       body.appendChild(msg);
       return {
         onTimeout: function () {
-          el.stageContent.removeEventListener('pointerdown', onTouch);
           finishStage(true, true);
         }
       };
     }
 
-    // 12. spotReal 真假辨识
+    // 12. spotReal 真假辨识（确定性 Fisher-Yates 洗牌 + Chrome 61 兼容布局）
     var opts = s.options.map(function (label, idx) {
       return { label: label, isCorrect: idx === s.correctIndex };
     });
-    opts.sort(function () { return Math.random() - 0.5; });
+    for (var fi = opts.length - 1; fi > 0; fi -= 1) {
+      var fj = Math.floor(stageRng() * (fi + 1));
+      var tmp = opts[fi];
+      opts[fi] = opts[fj];
+      opts[fj] = tmp;
+    }
     var grid = document.createElement('div');
-    grid.style.display = 'grid';
-    grid.style.gridTemplateColumns = '1fr 1fr';
-    grid.style.gap = '10px';
-    grid.style.width = '100%';
+    grid.className = 'spot-grid';
     opts.forEach(function (o) {
       var b = document.createElement('button');
       b.type = 'button';
       b.className = 'mg-btn';
-      b.style.fontSize = '14px';
       b.textContent = o.label;
       b.addEventListener('click', function () {
         finishStage(o.isCorrect, o.isCorrect);
@@ -817,8 +869,8 @@
     return { onTimeout: function () { finishStage(false, false); } };
   }
 
-  // 3 个多段 Boss
-  function buildBossUI(desc) {
+  // 3 个差异化多段 Boss 战
+  function buildBossUI(desc, shakeCls, stageRng) {
     var boss = desc.boss;
     var head = document.createElement('div');
     head.className = 'mg-header';
@@ -830,47 +882,211 @@
     body.className = 'mg-body';
     el.stageContent.appendChild(body);
 
-    var phase = 1;
-    var progress = 0;
     var titleEl = document.createElement('div');
-    titleEl.style.fontSize = '18px';
+    titleEl.style.fontSize = '16px';
     titleEl.style.fontWeight = '900';
-    titleEl.style.margin = '10px 0';
+    titleEl.style.margin = '8px 0';
+    titleEl.style.textAlign = 'center';
 
-    var actBtn = document.createElement('button');
-    actBtn.type = 'button';
-    actBtn.className = 'mg-btn is-red';
+    var area = document.createElement('div');
+    area.style.width = '100%';
+    area.style.display = 'flex';
+    area.style.flexDirection = 'column';
+    area.style.alignItems = 'center';
 
-    function renderPhase() {
-      if (phase === 1) {
-        titleEl.textContent = '阶段 1/2：清理奇葩需求/拒接拉会弹窗！';
-        actBtn.textContent = '🗑️ 甩飞奇葩弹窗 (' + progress + '/3)';
-      } else {
-        titleEl.textContent = '阶段 2/2：狂点抢炫外卖 / 冲出 18:00 闸机！';
-        actBtn.className = 'mg-btn is-green';
-        actBtn.textContent = '⚡ 冲刺 (' + progress + '/6)';
-      }
-    }
-    actBtn.addEventListener('click', function () {
-      AudioFX.playTap();
-      progress += 1;
-      if (phase === 1 && progress >= 3) {
-        phase = 2;
-        progress = 0;
-        AudioFX.playAlert();
-      } else if (phase === 2 && progress >= 6) {
-        finishStage(true, true);
-        return;
-      }
-      renderPhase();
-    });
-
-    body.appendChild(Renderer.createSpriteElement(boss.roleKey, 80));
+    body.appendChild(Renderer.createSpriteElement(boss.roleKey, 76));
     body.appendChild(titleEl);
-    body.appendChild(actBtn);
-    renderPhase();
+    body.appendChild(area);
 
-    return { onTimeout: function () { finishStage(false, false); } };
+    // BOSS01: 午休保卫战（阶段1 挑出并甩飞3张奇葩红单、别删绿加餐单 → 阶段2 狂点6下干饭）
+    if (boss.id === 'BOSS01') {
+      var badCleared = 0;
+      var eatTaps = 0;
+      function renderB1P1() {
+        titleEl.textContent = '阶段 1/2：点掉奇葩红单 (' + badCleared + '/3)，别碰绿色加餐单！';
+        area.innerHTML = '';
+        var row = document.createElement('div');
+        row.className = 'spot-grid';
+        var badLabels = ['五彩斑斓的黑', '今晚全量上线', '顺便做元宇宙'];
+        var items = [
+          { txt: '❌ ' + badLabels[badCleared % 3], isBad: true },
+          { txt: '✅ 老板请加餐', isBad: false }
+        ];
+        if (stageRng() < 0.5) items.reverse();
+        items.forEach(function (it) {
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'mg-btn ' + (it.isBad ? 'is-red' : 'is-green');
+          btn.textContent = it.txt;
+          btn.addEventListener('click', function () {
+            if (!it.isBad) { finishStage(false, false); return; }
+            AudioFX.playTap();
+            badCleared += 1;
+            if (badCleared >= 3) renderB1P2();
+            else renderB1P1();
+          });
+          row.appendChild(btn);
+        });
+        area.appendChild(row);
+      }
+      function renderB1P2() {
+        AudioFX.playAlert();
+        titleEl.textContent = '阶段 2/2：外卖要凉了！狂点炫完猪脚饭！';
+        area.innerHTML = '';
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'mg-btn is-green' + shakeCls;
+        btn.textContent = '🍱 炫饭！(0/6)';
+        btn.addEventListener('click', function () {
+          AudioFX.playTap();
+          eatTaps += 1;
+          btn.textContent = '🍱 炫饭！(' + eatTaps + '/6)';
+          if (eatTaps >= 6) finishStage(true, true);
+        });
+        area.appendChild(btn);
+      }
+      renderB1P1();
+      return { onTimeout: function () { finishStage(false, false); } };
+    }
+
+    // BOSS02: HR 团建破冰（阶段1 拒接3个尴尬游戏 → 阶段2 按住敷衍鼓掌1.3s溜走）
+    if (boss.id === 'BOSS02') {
+      var rejected = 0;
+      var clapHolding = false;
+      var clapMs = 0;
+      var inPhase2 = false;
+      var clapBtn = null;
+      function renderB2P1() {
+        titleEl.textContent = '阶段 1/2：拒接 HR 尴尬破冰游戏！';
+        area.innerHTML = '';
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'mg-btn is-red' + shakeCls;
+        btn.textContent = '🙅 拒绝尴尬才艺 (' + rejected + '/3)';
+        btn.addEventListener('click', function () {
+          AudioFX.playTap();
+          rejected += 1;
+          if (rejected >= 3) renderB2P2();
+          else btn.textContent = '🙅 拒绝尴尬才艺 (' + rejected + '/3)';
+        });
+        area.appendChild(btn);
+      }
+      function renderB2P2() {
+        inPhase2 = true;
+        AudioFX.playAlert();
+        titleEl.textContent = '阶段 2/2：长按敷衍鼓掌，趁机溜出会议室！';
+        area.innerHTML = '';
+        clapBtn = document.createElement('button');
+        clapBtn.type = 'button';
+        clapBtn.className = 'mg-btn is-green';
+        clapBtn.textContent = '👏 按住鼓掌 (0%)';
+        var onDown = function (e) { e.preventDefault(); clapHolding = true; };
+        var onUp = function () { clapHolding = false; };
+        clapBtn.addEventListener('pointerdown', onDown);
+        global.addEventListener('pointerup', onUp);
+        run.cleanupStage = function () { global.removeEventListener('pointerup', onUp); };
+        area.appendChild(clapBtn);
+      }
+      renderB2P1();
+      var lastB2 = 0;
+      return {
+        onTick: function (elapsed) {
+          var dt = lastB2 ? (elapsed - lastB2) : 16;
+          lastB2 = elapsed;
+          if (inPhase2 && clapHolding) {
+            clapMs += dt;
+            var pct = Math.min(100, Math.round((clapMs / 1300) * 100));
+            if (clapBtn) clapBtn.textContent = '👏 按住鼓掌 (' + pct + '%)';
+            if (pct >= 100) finishStage(true, true);
+          }
+        },
+        onTimeout: function () { finishStage(false, false); }
+      };
+    }
+
+    // BOSS03: 17:59 突然拉会（阶段1 找出真拒接键 → 阶段2 死按强关电脑1.2s → 阶段3 冲刺3步过闸机）
+    var b3Phase = 1;
+    var powerHold = false;
+    var powerMs = 0;
+    var powerBtn = null;
+    var dashSteps = 0;
+    function renderB3P1() {
+      titleEl.textContent = '危机 1/3：从弹窗阵中点出唯一真拒接键！';
+      area.innerHTML = '';
+      var g = document.createElement('div');
+      g.className = 'spot-grid';
+      var list = [
+        { txt: '已在地铁无信号', ok: true },
+        { txt: '马上参加会议', ok: false },
+        { txt: '志愿通宵加班', ok: false },
+        { txt: '热爱公司文化', ok: false }
+      ];
+      for (var i = list.length - 1; i > 0; i -= 1) {
+        var j = Math.floor(stageRng() * (i + 1));
+        var t = list[i]; list[i] = list[j]; list[j] = t;
+      }
+      list.forEach(function (it) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'mg-btn';
+        b.textContent = it.txt;
+        b.addEventListener('click', function () {
+          if (!it.ok) { finishStage(false, false); return; }
+          AudioFX.playTap();
+          renderB3P2();
+        });
+        g.appendChild(b);
+      });
+      area.appendChild(g);
+    }
+    function renderB3P2() {
+      b3Phase = 2;
+      AudioFX.playAlert();
+      titleEl.textContent = '危机 2/3：别管未保存表格！死按关机键！';
+      area.innerHTML = '';
+      powerBtn = document.createElement('button');
+      powerBtn.type = 'button';
+      powerBtn.className = 'mg-btn is-red';
+      powerBtn.textContent = '⏻ 按住强行关机 (0%)';
+      var onDown = function (e) { e.preventDefault(); powerHold = true; };
+      var onUp = function () { powerHold = false; powerMs = 0; if (powerBtn) powerBtn.textContent = '⏻ 松手重来！(0%)'; };
+      powerBtn.addEventListener('pointerdown', onDown);
+      global.addEventListener('pointerup', onUp);
+      run.cleanupStage = function () { global.removeEventListener('pointerup', onUp); };
+      area.appendChild(powerBtn);
+    }
+    function renderB3P3() {
+      b3Phase = 3;
+      AudioFX.playAlert();
+      titleEl.textContent = '危机 3/3：冲出 18:00:00 闸机门！';
+      area.innerHTML = '';
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'mg-btn is-green' + shakeCls;
+      btn.textContent = '🏃 冲过闸机！(0/3)';
+      btn.addEventListener('click', function () {
+        AudioFX.playTap();
+        dashSteps += 1;
+        btn.textContent = '🏃 冲过闸机！(' + dashSteps + '/3)';
+        if (dashSteps >= 3) finishStage(true, true);
+      });
+      area.appendChild(btn);
+    }
+    renderB3P1();
+    var lastB3 = 0;
+    return {
+      onTick: function (elapsed) {
+        var dt = lastB3 ? (elapsed - lastB3) : 16;
+        lastB3 = elapsed;
+        if (b3Phase === 2 && powerHold) {
+          powerMs += dt;
+          var pct = Math.min(100, Math.round((powerMs / 1200) * 100));
+          if (powerBtn) powerBtn.textContent = '⏻ 强行关机中 (' + pct + '%)';
+          if (pct >= 100) renderB3P3();
+        }
+      },
+      onTimeout: function () { finishStage(false, false); }
+    };
   }
 
   // =========================================================
@@ -880,7 +1096,22 @@
     clearAllTimers();
     run.active = false;
     var stagesCleared = run.sanity > 0 ? run.stageIndex : Math.max(0, run.stageIndex - 1);
-    var tags = Engine.computeBehaviorTags(run.metrics);
+    var tagInput = {
+      slackTotal: run.metrics.slackTotal,
+      slackPass: run.metrics.slackPass,
+      perfectSlack: run.metrics.perfectSlack,
+      calmTotal: run.metrics.calmTotal,
+      calmPass: run.metrics.calmPass,
+      speedTotal: run.metrics.speedTotal,
+      speedPass: run.metrics.speedPass,
+      hitResistTrap: run.metrics.hitResistTrap,
+      earlyInterrupt: run.metrics.earlyInterrupt,
+      cpsList: run.metrics.cpsList,
+      maxPhaseIdx: run.metrics.maxPhaseIdx,
+      sanityLeft: run.sanity,
+      enteredEndless: run.enteredEndless
+    };
+    var tags = Engine.computeBehaviorTags(tagInput);
     var diag = Engine.resolveDiagnosis({
       cleared15: run.cleared15,
       sanityLeft: run.sanity,
@@ -938,9 +1169,10 @@
     var dateKey = Engine.getBeijingDateKey();
     if (run.mode === 'daily') {
       if (profile.ranking.dailyBestDate !== dateKey) {
+        var isConsecutive = Engine.isYesterdayBeijing(profile.ranking.dailyBestDate, dateKey);
         profile.ranking.dailyBestDate = dateKey;
         profile.ranking.dailyBestScore = run.wage;
-        profile.ranking.dailyStreak += 1;
+        profile.ranking.dailyStreak = isConsecutive ? (profile.ranking.dailyStreak + 1) : 1;
       } else {
         profile.ranking.dailyBestScore = Math.max(profile.ranking.dailyBestScore, run.wage);
       }
@@ -996,6 +1228,13 @@
     el.resToast.classList.remove('is-hidden');
   }
 
+  function setShareButtonsDisabled(disabled) {
+    actionBusy = disabled;
+    el.btnSavePoster.disabled = disabled;
+    el.btnShareCard.disabled = disabled;
+    el.btnPostNote.disabled = disabled;
+  }
+
   function buildNoteDraft(rep) {
     var tpl = Catalog.NOTE_TEMPLATES[Math.floor(Math.random() * Catalog.NOTE_TEMPLATES.length)];
     var dexCount = profile.compendium.unlockedIds.length;
@@ -1008,28 +1247,57 @@
     return { title: fill(tpl.title).slice(0, 20), content: fill(tpl.content).slice(0, 1000) };
   }
 
-  // Modal 控制
-  function openModal(title, builder) {
+  // Modal 控制（支持 closable: false 防 Stage 15 抉择软锁）
+  function openModal(title, builder, opts) {
+    var closable = !(opts && opts.closable === false);
     el.modalTitle.textContent = title;
+    el.modalClose.classList.toggle('is-hidden', !closable);
     el.modalBody.innerHTML = '';
     builder(el.modalBody);
     el.modalBackdrop.classList.remove('is-hidden');
   }
   function closeModal() {
     el.modalBackdrop.classList.add('is-hidden');
+    el.modalClose.classList.remove('is-hidden');
     refreshHomeStats();
   }
 
-  function openDexModal() {
+  function openDexModal(filterBranch) {
+    var activeFilter = filterBranch || 'all';
     profile.compendium.newIds = [];
     persistProfile();
     openModal('📋 职场精神状态病历墙 (' + profile.compendium.unlockedIds.length + '/14)', function (body) {
+      var tabs = document.createElement('div');
+      tabs.className = 'dex-tabs';
+      var tabDefs = [
+        { key: 'all', label: '全部' },
+        { key: 'clear', label: '准点下班' },
+        { key: 'meltdown', label: '当场发疯' },
+        { key: 'secret', label: '暗号彩蛋' }
+      ];
+      tabDefs.forEach(function (td) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'dex-tab-btn' + (activeFilter === td.key ? ' is-active' : '');
+        b.textContent = td.label;
+        b.addEventListener('click', function () { openDexModal(td.key); });
+        tabs.appendChild(b);
+      });
+      body.appendChild(tabs);
+
       Catalog.DIAGNOSES.forEach(function (d) {
+        if (activeFilter !== 'all' && d.branch !== activeFilter) return;
         var unlocked = profile.compendium.unlockedIds.indexOf(d.id) !== -1;
         var card = document.createElement('div');
         card.style.cssText = 'border:2px solid #18181B;border-radius:10px;padding:8px 10px;margin-bottom:8px;background:' + (unlocked ? '#FFF' : '#F1F5F9') + ';';
-        card.innerHTML = '<div style="font-weight:900;">' + (unlocked ? '[' + d.rarity + '] ' + d.name : '🔒 ???（未解锁）') + '</div>' +
-          '<div style="font-size:12px;color:#475569;margin-top:4px;">' + (unlocked ? d.prescription : '线索：' + d.clue) + '</div>';
+        var h = document.createElement('div');
+        h.style.fontWeight = '900';
+        h.textContent = unlocked ? '[' + d.rarity + '] ' + d.name : '🔒 ???（未解锁）';
+        var desc = document.createElement('div');
+        desc.style.cssText = 'font-size:12px;color:#475569;margin-top:4px;';
+        desc.textContent = unlocked ? d.prescription : '线索：' + d.clue;
+        card.appendChild(h);
+        card.appendChild(desc);
         body.appendChild(card);
       });
       var teaser = document.createElement('div');
@@ -1046,8 +1314,14 @@
         var row = document.createElement('div');
         row.style.cssText = 'border:2px solid #18181B;border-radius:10px;padding:8px 10px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;background:#FFF;';
         var left = document.createElement('div');
-        left.innerHTML = '<div style="font-weight:900;">' + item.ach.badge + ' ' + (item.hiddenMasked ? '隐藏成就 ???' : item.ach.title) + '</div>' +
-          '<div style="font-size:12px;color:#475569;">' + (item.hiddenMasked ? '达成神秘条件后自动揭晓' : item.ach.desc + ' (' + item.currentVal + '/' + item.ach.targetVal + ')') + '</div>';
+        var t = document.createElement('div');
+        t.style.fontWeight = '900';
+        t.textContent = item.ach.badge + ' ' + (item.hiddenMasked ? '隐藏成就 ???' : item.ach.title);
+        var d = document.createElement('div');
+        d.style.cssText = 'font-size:12px;color:#475569;';
+        d.textContent = item.hiddenMasked ? '达成神秘条件后自动揭晓' : item.ach.desc + ' (' + item.currentVal + '/' + item.ach.targetVal + ')';
+        left.appendChild(t);
+        left.appendChild(d);
         row.appendChild(left);
         if (item.completed && !item.claimed) {
           var btn = document.createElement('button');
@@ -1170,7 +1444,12 @@
         res.list.slice(0, 20).forEach(function (row, idx) {
           var item = document.createElement('div');
           item.style.cssText = 'display:flex;justify-content:space-between;padding:6px 4px;border-bottom:1px solid #E2E8F0;font-weight:700;';
-          item.innerHTML = '<span>#' + (idx + 1) + ' ' + (row.nickname || '匿名打工人') + '</span><span>¥' + row.score + '</span>';
+          var leftSpan = document.createElement('span');
+          leftSpan.textContent = '#' + (idx + 1) + ' ' + String(row.nickname || '匿名打工人');
+          var rightSpan = document.createElement('span');
+          rightSpan.textContent = '¥' + String(row.score || 0);
+          item.appendChild(leftSpan);
+          item.appendChild(rightSpan);
           listBox.appendChild(item);
         });
       });
@@ -1178,22 +1457,38 @@
   }
 
   // =========================================================
-  // 生命周期与事件绑定
+  // 生命周期与事件绑定（P0 修复：精确累计切后台耗时 + 清理防重叠）
   // =========================================================
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) {
       AudioFX.suspendForBackground();
-      if (run.active && !run.stageEnded) run.paused = true;
+      if (run.resumeTimerId) {
+        global.clearInterval(run.resumeTimerId);
+        run.resumeTimerId = 0;
+        el.resumeGuard.classList.add('is-hidden');
+      }
+      if (run.active && !run.stageEnded && !run.paused) {
+        run.paused = true;
+        run.pauseStartMs = performance.now();
+      }
     } else if (run.active && run.paused) {
+      if (run.resumeTimerId) {
+        global.clearInterval(run.resumeTimerId);
+        run.resumeTimerId = 0;
+      }
       el.resumeGuard.classList.remove('is-hidden');
       var t = 0.8;
       el.resumeSec.textContent = t.toFixed(1);
-      var timer = global.setInterval(function () {
+      run.resumeTimerId = global.setInterval(function () {
         t -= 0.2;
         if (t <= 0) {
-          global.clearInterval(timer);
+          global.clearInterval(run.resumeTimerId);
+          run.resumeTimerId = 0;
           el.resumeGuard.classList.add('is-hidden');
-          run.stagePausedAccum += 800;
+          if (run.pauseStartMs > 0) {
+            run.stagePausedAccum += (performance.now() - run.pauseStartMs);
+            run.pauseStartMs = 0;
+          }
           run.paused = false;
         } else {
           el.resumeSec.textContent = t.toFixed(1);
@@ -1202,7 +1497,19 @@
     }
   });
 
+  function syncViewportHeight() {
+    var h = (global.visualViewport && global.visualViewport.height) || global.innerHeight;
+    if (h && h > 0) {
+      document.documentElement.style.setProperty('--app-height', Math.round(h) + 'px');
+    }
+  }
+
   function bindEvents() {
+    if (global.visualViewport) {
+      global.visualViewport.addEventListener('resize', syncViewportHeight);
+    }
+    global.addEventListener('resize', syncViewportHeight);
+
     el.btnMute.addEventListener('click', function () {
       AudioFX.setMuted(!AudioFX.isMuted());
       el.btnMute.textContent = AudioFX.isMuted() ? '🔇' : '🔊';
@@ -1211,34 +1518,50 @@
     el.btnStartDaily.addEventListener('click', function () { startRun('daily'); });
     el.btnOpenPk.addEventListener('click', openPkCodeModal);
     el.btnPkCancel.addEventListener('click', function () { pendingPk = null; refreshHomeStats(); });
-    el.btnOpenDex.addEventListener('click', openDexModal);
+    el.btnOpenDex.addEventListener('click', function () { openDexModal('all'); });
     el.btnOpenAch.addEventListener('click', openAchModal);
     el.btnOpenCode.addEventListener('click', openSecretCodeModal);
     el.btnOpenRank.addEventListener('click', function () { openRankModal(1); });
     el.modalClose.addEventListener('click', closeModal);
 
     el.btnSavePoster.addEventListener('click', async function () {
-      if (!lastReport) return;
-      var r = await Bridge.saveImageToAlbum(Renderer.generatePosterDataUrl(lastReport));
-      showResultToast(r.message);
+      if (!lastReport || actionBusy) return;
+      setShareButtonsDisabled(true);
+      try {
+        var r = await Bridge.saveImageToAlbum(Renderer.generatePosterDataUrl(lastReport));
+        showResultToast(r.message);
+      } finally {
+        setShareButtonsDisabled(false);
+      }
     });
     el.btnShareCard.addEventListener('click', async function () {
-      var r = await Bridge.shareMiniToolCard();
-      showResultToast(r.message);
+      if (actionBusy) return;
+      setShareButtonsDisabled(true);
+      try {
+        var r = await Bridge.shareMiniToolCard();
+        showResultToast(r.message);
+      } finally {
+        setShareButtonsDisabled(false);
+      }
     });
     el.btnPostNote.addEventListener('click', async function () {
-      if (!lastReport) return;
-      var draft = buildNoteDraft(lastReport);
-      var r = await Bridge.postResultNote({
-        title: draft.title,
-        content: draft.content,
-        imageDataUrl: Renderer.generatePosterDataUrl(lastReport)
-      });
-      if (r.ok) {
-        profile.growth.notesPostedCount += 1;
-        persistProfile();
+      if (!lastReport || actionBusy) return;
+      setShareButtonsDisabled(true);
+      try {
+        var draft = buildNoteDraft(lastReport);
+        var r = await Bridge.postResultNote({
+          title: draft.title,
+          content: draft.content,
+          imageDataUrl: Renderer.generatePosterDataUrl(lastReport)
+        });
+        if (r.ok) {
+          profile.growth.notesPostedCount += 1;
+          persistProfile();
+        }
+        showResultToast(r.message);
+      } finally {
+        setShareButtonsDisabled(false);
       }
-      showResultToast(r.message);
     });
 
     el.btnReplay.addEventListener('click', function () { startRun(run.mode, run.mode === 'pk' && pendingPk ? pendingPk.seed : null); });
@@ -1253,6 +1576,7 @@
   }
 
   async function boot() {
+    syncViewportHeight();
     AudioFX.init(Bridge);
     Renderer.preloadSprites();
     if (global.RednoteIcons) global.RednoteIcons.hydrate(document);
