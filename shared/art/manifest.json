@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "description": "Shared art asset packs for rednote-tools. Synced on demand by `node scripts/sync-shared.mjs` so each game only bundles the packs it declares.",
+  "packs": {
+    "watercolor/ui-icons.png": {
+      "style": "Warm French storybook watercolor, transparent PNG",
+      "cols": 4,
+      "rows": 4,
+      "cellSize": 96,
+      "cells": [
+        ["energy", "star", "coin", "cat"],
+        ["fridge", "shop", "dex", "trophy"],
+        ["camera", "gift", "clock", "medal"],
+        ["calendar", "sound", "mute", "tea"]
+      ]
+    },
+    "watercolor/locks.png": {
+      "style": "Warm French storybook watercolor, transparent PNG",
+      "cols": 2,
+      "rows": 1,
+      "cellSize": 128,
+      "cells": [
+        ["cobweb", "padlock"]
+      ]
+    }
+  },
+  "targets": {
+    "06-cat-dessert-shop": [
+      { "src": "watercolor/ui-icons.png", "dest": "img/ui-icons.png" },
+      { "src": "watercolor/locks.png", "dest": "img/locks.png" }
+    ]
+  }
+}

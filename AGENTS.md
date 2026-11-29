@@ -35,9 +35,13 @@ rednote-tools/
 ├── sop/                     # 5 阶段全链路标准化 SOP 文档集
 ├── shared/
 │   ├── xhs-bridge.js        # 小红书端能力桥接真源（RednoteBridge.create）
-│   └── ui-icons.js          # 公共极简线条 SVG 图标真源（RednoteIcons.hydrate）
+│   ├── ui-icons.js          # 公共极简线条 SVG 图标真源（RednoteIcons.hydrate）
+│   └── art/                 # 公共美术图集真源（按画风分包 + manifest.json 按需同步）
+│       ├── manifest.json    # 声明各游戏引用哪些共享图集（零体积冗余）
+│       └── watercolor/      # 治愈水彩系列公共包（ui-icons.png / locks.png 等）
 ├── scripts/
-│   └── sync-shared.mjs      # 同步并校验所有游戏 dist/assets/ 公共副本（--check）
+│   ├── sync-shared.mjs      # 同步并校验所有游戏 dist/assets/ 公共代码与按需共享图集（--check）
+│   └── cutout-grid.mjs      # 标准化白底网格图集 BFS 抠图切图 CLI（ChatGPT/Gemini 生图后一键抠图）
 └── <01..10-game-folder>/    # 独立游戏目录（design.md / dist / publish-assets / tests）
 ```
 
