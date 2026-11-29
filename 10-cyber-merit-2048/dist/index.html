@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>赛博木鱼·好运合成签</title>
+  <style>
+    /* 0ms 静态首屏关键样式（零白屏保障） */
+    html,body{margin:0;padding:0;width:100%;height:100%;background:#1A1412;color:#FBF4E4;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;overflow:hidden}
+    .app-shell{display:flex;flex-direction:column;height:100vh;max-width:480px;margin:0 auto;padding-top:52px}
+    .board-wrap{position:relative;width:276px;height:276px;background:#2A201D;border-radius:14px;margin:0 auto}
+  </style>
+  <link rel="stylesheet" href="./assets/style.css">
+</head>
+<body class="theme-rosewood">
+  <div class="app-shell" id="app-shell">
+    <p class="sr-status" id="boot-status" role="status">赛博木鱼·好运合成签已就绪，点击木鱼攒功德，滑动棋盘合成好运</p>
+
+    <!-- 顶栏单行精简 HUD -->
+    <header class="top-hud">
+      <div class="hud-left">
+        <span class="title-pill" id="hud-title">初入赛博门</span>
+        <span class="merit-badge">功德 <span id="hud-merit">20</span></span>
+      </div>
+      <div class="hud-actions">
+        <button class="icon-btn" id="btn-checkin" type="button" aria-label="每日签到"><span class="aigc-ico ico-checkin"></span><span class="red-dot" id="dot-checkin"></span></button>
+        <button class="icon-btn" id="btn-rank" type="button" aria-label="排行榜"><span class="aigc-ico ico-rank"></span></button>
+        <button class="icon-btn" id="btn-gift" type="button" aria-label="主页礼包码"><span class="aigc-ico ico-gift"></span></button>
+        <button class="icon-btn" id="btn-mute" type="button" aria-label="开关声音"><span class="aigc-ico ico-sound-on" id="ico-mute"></span></button>
+      </div>
+    </header>
+
+    <!-- 三模式切换条 -->
+    <nav class="mode-bar" aria-label="玩法模式">
+      <button class="mode-tab active" data-mode="classic" type="button">禅意自由盘</button>
+      <button class="mode-tab" data-mode="daily" type="button">今日同题赛</button>
+      <button class="mode-tab" data-mode="rush" type="button">60s极速赛</button>
+    </nav>
+
+    <!-- 棋盘实时状态条 -->
+    <div class="board-meta-bar">
+      <span id="meta-left">本局分 <strong>0</strong></span>
+      <span id="meta-right">今日最高 <strong>早睡早起</strong></span>
+    </div>
+
+    <!-- 4x4 好运合成棋盘（左右 ≥24px 防误滑护栏） -->
+    <section class="board-section" aria-label="4乘4好运棋盘">
+      <div class="board-wrap" id="board-touch-area">
+        <div class="board-grid" id="board-grid">
+          <!-- 0ms 静态首屏骨架：相邻两枚早睡早起，JS 就绪后无缝接管 -->
+          <div class="cell-slot"><div class="cell-tile"></div></div>
+          <div class="cell-slot"><div class="cell-tile"></div></div>
+          <div class="cell-slot"><div class="cell-tile"></div></div>
+          <div class="cell-slot"><div class="cell-tile"></div></div>
+          <div class="cell-slot"><div class="cell-tile"></div></div>
+          <div class="cell-slot"><div class="cell-tile" style="background:#F5EFE6;color:#5C4A3E"><span class="tile-num">2</span><span class="tile-name">早睡早起</span></div></div>
+          <div class="cell-slot"><div class="cell-tile" style="background:#F5EFE6;color:#5C4A3E"><span class="tile-num">2</span><span class="tile-name">早睡早起</span></div></div>
+          <div class="cell-slot"><div class="cell-tile"></div></div>
+          <div class="cell-slot"><div class="cell-tile"></div></div>
+          <div class="cell-slot"><div class="cell-tile"></div></div>
+          <div class="cell-slot"><div class="cell-tile"></div></div>
+          <div class="cell-slot"><div class="cell-tile"></div></div>
+          <div class="cell-slot"><div class="cell-tile"></div></div>
+          <div class="cell-slot"><div class="cell-tile"></div></div>
+          <div class="cell-slot"><div class="cell-tile"></div></div>
+          <div class="cell-slot"><div class="cell-tile"></div></div>
+        </div>
+        <div class="board-overlay" id="board-overlay">
+          <h3 id="overlay-title">今日棋盘圆满</h3>
+          <p id="overlay-desc">可用法宝续命，或直接重开新盘（今日最高阶永久保留）</p>
+          <div>
+            <button class="action-btn" id="btn-overlay-primary" type="button">开启新盘</button>
+            <button class="action-btn secondary" id="btn-overlay-secondary" type="button">关闭看看</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 电子木鱼交互舞台 -->
+    <section class="muyu-section" aria-label="赛博木鱼台">
+      <div class="combo-pill" id="combo-pill">点击木鱼 · 焦虑-1</div>
+      <div class="muyu-side-controls">
+        <button class="mini-pill" id="btn-focus" type="button"><span class="aigc-ico sm ico-focus"></span><span id="txt-focus">专注</span></button>
+        <button class="mini-pill" id="btn-auto-zen" type="button"><span class="aigc-ico sm ico-auto"></span><span id="txt-auto-zen">禅敲:关</span></button>
+      </div>
+      <canvas id="muyu-canvas"></canvas>
+    </section>
+
+    <!-- 底部工具行 + 主 CTA -->
+    <footer class="bottom-dock">
+      <div class="prop-drawer" id="prop-drawer">
+        <button class="prop-chip" id="btn-prop-cleanse" type="button">消业障</button>
+        <button class="prop-chip" id="btn-prop-swap" type="button">移形换影</button>
+        <button class="prop-chip" id="btn-prop-upgrade" type="button">点石成金</button>
+      </div>
+      <div class="tool-row">
+        <button class="tool-btn" id="btn-bless" type="button"><span class="aigc-ico sm ico-bless"></span><span id="txt-bless">赐福 -20</span></button>
+        <button class="tool-btn" id="btn-props-toggle" type="button"><span class="aigc-ico sm ico-props"></span><span id="txt-props">法宝</span></button>
+        <button class="tool-btn" id="btn-undo" type="button"><span class="aigc-ico sm ico-undo"></span><span id="txt-undo">撤回(3)</span></button>
+        <button class="tool-btn" id="btn-hall" type="button"><span class="aigc-ico sm ico-hall"></span><span>功德堂</span><span class="red-dot" id="dot-hall"></span></button>
+      </div>
+      <button class="cta-fortune" id="btn-draw-fortune" type="button"><span class="aigc-ico lg ico-fortune"></span><span id="txt-fortune">摇今日好运签 · 当前: 普通签</span></button>
+    </footer>
+  </div>
+
+  <!-- 通用弹窗容器 -->
+  <div class="modal-backdrop" id="modal-backdrop">
+    <div class="modal-card" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h2 id="modal-title">面板</h2>
+        <button class="modal-close" id="btn-modal-close" type="button" aria-label="关闭">×</button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- 情绪峰值胶囊关注引导浮层（单次会话最多触发 1 次，复用 --follow-tip-top / --follow-arrow-right） -->
+  <div class="follow-guide" id="follow-guide" role="dialog" aria-live="polite">
+    <div class="follow-guide-arrow"></div>
+    <div class="follow-guide-title" id="follow-guide-title">点右上角「··· → 关注作者」</div>
+    <div class="follow-guide-desc" id="follow-guide-desc">去作者个人简介领全套粉丝礼包码，第一时间收新皮肤上新通知！</div>
+    <div class="follow-guide-actions">
+      <button class="action-btn secondary" id="btn-follow-mute" type="button">不再提示</button>
+      <button class="action-btn" id="btn-follow-ok" type="button">知道啦</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script defer src="./assets/xhs-bridge.js"></script>
+  <script defer src="./assets/ui-icons.js"></script>
+  <script defer src="./assets/catalog.js"></script>
+  <script defer src="./assets/muyu-engine.js"></script>
+  <script defer src="./assets/audio.js"></script>
+  <script defer src="./assets/muyu-painter.js"></script>
+  <script defer src="./assets/app.js"></script>
+</body>
+</html>
