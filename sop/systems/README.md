@@ -14,7 +14,8 @@
 | **03** | **粉丝裂变与涨粉转化系统（Viral Growth & Followers）** | 全品类（竞技 PK / 经营打卡 / 轻量测验） | 3:4 出片拉新、评论区接龙、暗号导粉、胶囊关注引导 | [03-viral-and-follower-system.md](./03-viral-and-follower-system.md) |
 | **04** | **抽卡 / 盲盒 / 扭蛋系统（Gacha & Blind Box）** | 盲袋、痛包、扭蛋、稀有收集类 | 双保底防非酋、碎片 5 倍自选兑换、防 SL 原子落盘 | [04-gacha-and-blindbox-system.md](./04-gacha-and-blindbox-system.md) |
 | **05** | **体力与单机资源经济系统（Stamina & Economy）** | 经营、合成、养成、关卡类 | 水库模型、01~04 产出统筹总账、防永动机红线 | [05-stamina-and-economy-system.md](./05-stamina-and-economy-system.md) |
-| *待扩展* | *段位系统、每日挑战赛* | — | — | — |
+| **06** | **排行榜、段位与每日挑战赛（Leaderboard & Daily）** | 竞技、得分、闯关、肉鸽、速通类 | 7~9 档段位、原生榜防限频降级、北京时间 0 点同题 | [06-leaderboard-tiers-daily.md](./06-leaderboard-tiers-daily.md) |
+| *待扩展* | *剧情对话与多结局系统* | — | — | — |
 
 ---
 
