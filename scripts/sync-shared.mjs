@@ -49,6 +49,12 @@ for (const file of SHARED_FILES) {
   }
 }
 
+function isInsideDir(baseDir, targetPath) {
+  const resolvedBase = path.resolve(baseDir) + path.sep;
+  const resolvedTarget = path.resolve(targetPath);
+  return resolvedTarget.startsWith(resolvedBase);
+}
+
 // 2. Sync declared shared art packs on demand (zero bloat for games that do not use them)
 if (existsSync(artManifestPath)) {
   const manifest = JSON.parse(readFileSync(artManifestPath, 'utf8'));
@@ -57,8 +63,16 @@ if (existsSync(artManifestPath)) {
     const gameAssetsDir = path.join(repoRoot, gameSlug, 'dist', 'assets');
     if (!existsSync(gameAssetsDir) || !statSync(gameAssetsDir).isDirectory()) continue;
     for (const entry of entries) {
-      const srcPath = path.join(sharedArtDir, entry.src);
-      const destPath = path.join(gameAssetsDir, entry.dest);
+      const srcPath = path.resolve(sharedArtDir, entry.src);
+      const destPath = path.resolve(gameAssetsDir, entry.dest);
+      if (!isInsideDir(sharedArtDir, srcPath)) {
+        console.error(`INVALID ART SRC (path escapes shared/art/): ${entry.src}`);
+        process.exit(1);
+      }
+      if (!isInsideDir(gameAssetsDir, destPath)) {
+        console.error(`INVALID ART DEST (path escapes ${gameSlug}/dist/assets/): ${entry.dest}`);
+        process.exit(1);
+      }
       if (!existsSync(srcPath)) {
         console.error(`MISSING SHARED ART SOURCE: ${path.relative(repoRoot, srcPath)}`);
         process.exit(1);
