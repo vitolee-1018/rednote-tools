@@ -279,6 +279,7 @@
       claimedSolarTerms: [],
       rushDay: today,
       rushPlaysToday: 0,
+      claimedSnapDate: '',
       fortunes: [],
       classic: createClassicBoard(baseSeed),
       daily: createDailyBoard(today),
@@ -1673,6 +1674,7 @@
       sol: state.claimedSolarTerms,
       rd: state.rushDay,
       rp: state.rushPlaysToday,
+      csd: state.claimedSnapDate || '',
       ft: state.fortunes.slice(0, 60),
       set: state.settings,
       shd: state.shareDaily,
@@ -1739,6 +1741,7 @@
     if (Array.isArray(raw.sol)) base.claimedSolarTerms = raw.sol.slice();
     if (typeof raw.rd === 'string') base.rushDay = raw.rd;
     if (typeof raw.rp === 'number') base.rushPlaysToday = Math.max(0, raw.rp);
+    if (typeof raw.csd === 'string') base.claimedSnapDate = raw.csd;
     if (Array.isArray(raw.ft)) base.fortunes = raw.ft.slice(0, 60);
     if (raw.set && typeof raw.set === 'object') base.settings = Object.assign({}, base.settings, raw.set);
     if (raw.shd && typeof raw.shd === 'object') base.shareDaily = Object.assign({}, base.shareDaily, raw.shd);
@@ -1804,6 +1807,16 @@
     };
   }
 
+  function claimCommentSnapshotBlessing(state, rawSnap, nowMs) {
+    syncDayRollover(state, nowMs);
+    var parsed = parseCommentSnapshot(rawSnap);
+    if (!parsed || parsed.date !== state.todayDate) return { ok: false, reason: 'expired_or_invalid' };
+    if (state.claimedSnapDate === state.todayDate) return { ok: false, reason: 'already_claimed' };
+    state.claimedSnapDate = state.todayDate;
+    addMerit(state, 15, true);
+    return { ok: true, merit: 15, title: parsed.title };
+  }
+
   global.CyberMuyuEngine = {
     SAVE_VERSION: SAVE_VERSION,
     BLESS_COST_BASE: BLESS_COST_BASE,
@@ -1863,6 +1876,7 @@
     serializeState: serializeState,
     deserializeState: deserializeState,
     buildCommentSnapshot: buildCommentSnapshot,
-    parseCommentSnapshot: parseCommentSnapshot
+    parseCommentSnapshot: parseCommentSnapshot,
+    claimCommentSnapshotBlessing: claimCommentSnapshotBlessing
   };
 }(window));

@@ -33,6 +33,8 @@
   var toastTimer = 0;
   var lastMeritRankSubmitAt = 0;
   var lastMeritRankSubmitted = 0;
+  var lastClassicRankSubmitAt = 0;
+  var lastClassicRankSubmitted = 0;
   var sessionRewarded = false;
   var stagePainter = null;
 
@@ -178,17 +180,17 @@
       el.txtFortune.textContent = '摇今日好运签 · 当前: ' + prev.meta.name + (prev.streakBonus ? ' (7日+2阶!)' : '');
     }
 
-    // 更新法宝抽屉文案
+    // 更新法宝抽屉文案（纯文字清爽无 Emoji 混搭）
     if (activeMode === 'daily') {
-      el.btnPropCleanse.textContent = '🧹锦囊消格(' + (state.daily.kits.cleanse || 0) + ')';
-      el.btnPropSwap.textContent = '🔀锦囊换位(' + (state.daily.kits.swap || 0) + ')';
+      el.btnPropCleanse.textContent = '锦囊消格(' + (state.daily.kits.cleanse || 0) + ')';
+      el.btnPropSwap.textContent = '锦囊换位(' + (state.daily.kits.swap || 0) + ')';
       el.btnPropUpgrade.textContent = '同题赛禁用点金';
       el.btnPropUpgrade.disabled = true;
     } else {
       var freeC = state.props.cleanseFreeLeft + state.props.cleanseTickets;
-      el.btnPropCleanse.textContent = freeC > 0 ? ('🧹消业障(免费' + freeC + ')') : '🧹消业障 -80';
-      el.btnPropSwap.textContent = state.props.swapTickets > 0 ? ('🔀换位(券' + state.props.swapTickets + ')') : '🔀换位 -100';
-      el.btnPropUpgrade.textContent = state.props.upgradeTickets > 0 ? ('⬆️点金(券' + state.props.upgradeTickets + ')') : '⬆️点金 -150';
+      el.btnPropCleanse.textContent = freeC > 0 ? ('消业障(免' + freeC + ')') : '消业障 -80';
+      el.btnPropSwap.textContent = state.props.swapTickets > 0 ? ('换位(券' + state.props.swapTickets + ')') : '换位 -100';
+      el.btnPropUpgrade.textContent = state.props.upgradeTickets > 0 ? ('点金(券' + state.props.upgradeTickets + ')') : '点金 -150';
       el.btnPropUpgrade.disabled = false;
     }
 
@@ -274,7 +276,7 @@
     stagePainter.setVisualState({
       skinId: state.activeSkin,
       malletId: state.activeMallet,
-      inFlow: Date.now() < state.flowUntil,
+      flowUntil: state.flowUntil,
       focusMode: zenFocus,
       shrine: state.shrine
     });
@@ -293,6 +295,16 @@
     lastMeritRankSubmitAt = now;
     lastMeritRankSubmitted = state.todayMerit;
     Bridge.submitScore(1, state.todayMerit);
+  }
+
+  function maybeSubmitClassicRank(force) {
+    var now = Date.now();
+    var sc = state.classic.score;
+    if (sc < 140 || sc <= lastClassicRankSubmitted) return;
+    if (!force && (now - lastClassicRankSubmitAt < 30000)) return;
+    lastClassicRankSubmitAt = now;
+    lastClassicRankSubmitted = sc;
+    Bridge.submitScore(3, sc);
   }
 
   function checkRetentionTrigger() {
@@ -315,7 +327,7 @@
       Audio.vibrate(res.isCrit ? 'medium' : 'light', Bridge);
     }
     if (stagePainter) {
-      stagePainter.setVisualState({ inFlow: res.inFlow });
+      stagePainter.setVisualState({ flowUntil: state.flowUntil });
       stagePainter.triggerTap(res.floatText, res.isCrit);
     }
     el.comboPill.textContent = res.inFlow
@@ -387,7 +399,7 @@
     stopRushLoop();
     rushLastTick = Date.now();
     rushTimer = global.setInterval(function () {
-      if (currentModal || document.hidden) {
+      if (activeMode !== 'rush' || currentModal || document.hidden) {
         rushLastTick = Date.now();
         return;
       }
@@ -395,11 +407,11 @@
       var dt = now - rushLastTick;
       rushLastTick = now;
       var tick = Eng.tickRush(state, dt);
-      renderBoard();
+      if (activeMode === 'rush') renderBoard();
       if (tick.ended) {
         stopRushLoop();
         Audio.playRewardDing();
-        showToast('⏱ 极速赛结束！得分 ' + tick.score + '，领 +' + tick.rewardMerit + ' 功德宝箱');
+        showToast('极速赛结束！得分 ' + tick.score + '，领 +' + tick.rewardMerit + ' 功德宝箱');
         renderAll();
         scheduleSave(true);
       }
@@ -436,7 +448,7 @@
         var u = res.firstUnlocks[res.firstUnlocks.length - 1];
         showToast('🎊 首次解锁「' + Cat.getTileByLv(u.lv).name + '」+' + u.bonusMerit + '功德');
       }
-      if (state.classic.score >= 140) Bridge.submitScore(3, state.classic.score);
+      maybeSubmitClassicRank(res.gameOver);
       renderAll();
       scheduleSave(false);
       checkRetentionTrigger();
@@ -588,7 +600,7 @@
 
   // 1. 每日双轨签到弹窗
   function openCheckinModal() {
-    openModal('checkin', '📅 每日祈福签到');
+    openModal('checkin', '每日祈福签到');
     var meals = Eng.getMealStatus(state, Date.now());
     var canMakeup = Eng.canMakeupCheckin(state, Date.now());
     var html = '<div class="list-item"><div class="list-info"><div class="list-title">连续禅敲打卡：第 ' + state.checkin.streakDays + ' 天</div>'
@@ -618,7 +630,7 @@
         + (ml.claimed ? '已领' : (ml.canClaim ? '立即领' : '未到点')) + '</button></div>';
     }
 
-    html += '<div class="follow-banner">🎁 粉丝专属加餐：去作者小红书个人主页点「关注」查看置顶/简介获取礼包码，回顶栏「🎁」兑换补签卡与功德好礼！</div>';
+    html += '<div class="follow-banner">粉丝专属福利：去作者小红书个人主页点「关注」查看个人简介获取专属礼包码，回顶栏礼盒图标一次领全套好礼！</div>';
     el.modalBody.innerHTML = html;
 
     var btnClaim = document.getElementById('btn-claim-cycle');
@@ -669,27 +681,23 @@
     }
   }
 
-  // 2. 个人主页「关注领礼包码」弹窗
+  // 2. 个人主页「关注领礼包码」弹窗（精简为单一全量福利大礼包）
   function openGiftModal() {
-    openModal('gift', '🎁 粉丝礼包码兑换');
-    var redeemedHtml = '';
-    for (var i = 0; i < Cat.GIFT_CATALOG.length; i += 1) {
-      var g = Cat.GIFT_CATALOG[i];
-      var got = state.redeemedGifts.indexOf(g.id) !== -1;
-      redeemedHtml += '<div class="list-item"><div class="list-info"><div class="list-title">' + g.name + '</div>'
-        + '<div class="list-sub">' + g.desc + '</div></div>'
-        + '<span style="font-size:12px;color:' + (got ? '#52C41A' : 'var(--text-muted)') + '">' + (got ? '已兑换' : '待领取') + '</span></div>';
-    }
+    openModal('gift', '主页粉丝礼包码');
+    var g = Cat.GIFT_CATALOG[0];
+    var got = state.redeemedGifts.indexOf(g.id) !== -1;
 
     el.modalBody.innerHTML =
-      '<div class="follow-banner">✨ <strong>如何获取礼包码？</strong><br>点击右上角进入作者小红书个人主页并点「关注」，在<strong>主页简介 / 置顶笔记</strong>即可看到最新专属礼包码！</div>'
+      '<div class="follow-banner"><strong>如何获取专属礼包码？</strong><br>点击右上角进入作者小红书个人主页并点「关注」，在<strong>个人简介</strong>里即可直接看到专属礼包码，回这里输入一次性领取全套粉丝福利！</div>'
       + '<div class="gift-input-row">'
-      + '<input class="gift-input" id="gift-code-input" type="text" maxlength="16" placeholder="输入主页礼包码（不区分大小写）">'
-      + '<button class="action-btn" id="btn-redeem-submit" type="button">立即兑换</button>'
+      + '<input class="gift-input" id="gift-code-input" type="text" maxlength="16" placeholder="输入个人简介里的礼包码">'
+      + '<button class="action-btn" id="btn-redeem-submit" type="button"' + (got ? ' disabled' : '') + '>' + (got ? '已领取' : '立即兑换') + '</button>'
       + '</div>'
       + '<div id="gift-feedback" style="font-size:12px;color:var(--accent-gold);min-height:18px;margin-bottom:8px"></div>'
-      + '<div style="font-weight:700;margin-bottom:6px;color:var(--accent-gold)">可领粉丝福利清单</div>'
-      + redeemedHtml;
+      + '<div style="font-weight:700;margin-bottom:6px;color:var(--accent-gold)">关注专属全套大礼包内容</div>'
+      + '<div class="list-item"><div class="list-info"><div class="list-title">' + g.name + '</div>'
+      + '<div class="list-sub">' + g.desc + '</div></div>'
+      + '<span style="font-size:12px;color:' + (got ? '#52C41A' : 'var(--text-muted)') + '">' + (got ? '已兑换' : '待领取') + '</span></div>';
 
     var input = document.getElementById('gift-code-input');
     var btn = document.getElementById('btn-redeem-submit');
@@ -716,14 +724,15 @@
     });
   }
 
-  // 3. 功德堂 3-Tab（祈福龛 / 皮肤与木槌 / 20项成就与图鉴）
+  // 3. 功德堂 4-Tab（祈福龛 / 皮肤木槌 / 20项成就 / 签册与12阶图鉴）
   function openHallModal(tab) {
     if (tab) hallTab = tab;
-    openModal('hall', '⛩️ 赛博功德堂');
+    openModal('hall', '赛博功德堂');
     var tabsHtml = '<div class="sub-tabs">'
-      + '<button class="sub-tab' + (hallTab === 'shrine' ? ' active' : '') + '" data-htab="shrine" type="button">祈福龛(' + Eng.getShrineSum(state) + '/15)</button>'
-      + '<button class="sub-tab' + (hallTab === 'wardrobe' ? ' active' : '') + '" data-htab="wardrobe" type="button">皮肤与木槌</button>'
-      + '<button class="sub-tab' + (hallTab === 'ach' ? ' active' : '') + '" data-htab="ach" type="button">成就(' + state.achClaimed.length + '/20)</button>'
+      + '<button class="sub-tab' + (hallTab === 'shrine' ? ' active' : '') + '" data-htab="shrine" type="button">祈福龛</button>'
+      + '<button class="sub-tab' + (hallTab === 'wardrobe' ? ' active' : '') + '" data-htab="wardrobe" type="button">皮肤槌</button>'
+      + '<button class="sub-tab' + (hallTab === 'ach' ? ' active' : '') + '" data-htab="ach" type="button">成就(' + state.achClaimed.length + ')</button>'
+      + '<button class="sub-tab' + (hallTab === 'album' ? ' active' : '') + '" data-htab="album" type="button">签册图鉴</button>'
       + '</div>';
 
     var bodyHtml = '';
@@ -748,8 +757,9 @@
         var sk = Cat.SKINS[s];
         var owned = state.unlockedSkins.indexOf(sk.id) !== -1;
         var active = state.activeSkin === sk.id;
-        var btnTxt = active ? '使用中' : (owned ? '换上' : (sk.cost > 0 ? ('供奉 ' + sk.cost) : '未解锁'));
-        var disabled = active || (!owned && sk.cost <= 0) || (!owned && sk.cost > 0 && state.totalMerit < sk.cost);
+        var lvBlocked = !owned && sk.requireLv && state.maxUnlockedLv < sk.requireLv;
+        var btnTxt = active ? '使用中' : (owned ? '换上' : (lvBlocked ? ('需Lv' + sk.requireLv) : (sk.cost > 0 ? ('供奉 ' + sk.cost) : '未解锁')));
+        var disabled = active || lvBlocked || (!owned && sk.cost <= 0) || (!owned && sk.cost > 0 && state.totalMerit < sk.cost);
         var skPos = (sk.grid[0] * 50) + '% ' + (sk.grid[1] * 100) + '%';
         bodyHtml += '<div class="list-item"><span class="sprite-thumb thumb-muyu" style="background-position:' + skPos + '"></span>'
           + '<div class="list-info"><div class="list-title">' + sk.name + '</div>'
@@ -768,9 +778,9 @@
           + '<button class="action-btn' + (mActive ? ' secondary' : '') + '" data-mallet="' + ml.id + '" ' + (mActive || (!mOwned && state.totalMerit < ml.cost) ? 'disabled' : '') + ' type="button">'
           + (mActive ? '使用中' : (mOwned ? '装备' : ('供奉 ' + ml.cost))) + '</button></div>';
       }
-    } else {
+    } else if (hallTab === 'ach') {
       bodyHtml += '<div class="list-item"><div class="list-info"><div class="list-title">当前境界：' + Eng.getCurrentTitle(state) + '</div>'
-        + '<div class="list-sub">已收录词条图鉴 ' + state.unlockedLvs.length + '/12 · 已集日签 ' + state.fortunes.length + ' 张</div></div></div>';
+        + '<div class="list-sub">已完成成就 ' + state.achClaimed.length + '/20 · 达成自动晋升境界称号</div></div></div>';
       var achs = Eng.getAchievementsProgress(state);
       for (var a = 0; a < achs.length; a += 1) {
         var ac = achs[a];
@@ -778,6 +788,29 @@
           + '<div class="list-sub">' + ac.desc + '（' + ac.cur + '/' + ac.target + '） · +' + ac.merit + ' 功德</div></div>'
           + '<button class="action-btn' + (ac.ready ? '' : ' secondary') + '" data-ach="' + ac.id + '" ' + (ac.ready ? '' : 'disabled') + ' type="button">'
           + (ac.claimed ? '已领' : (ac.ready ? '领取' : '进行中')) + '</button></div>';
+      }
+    } else {
+      bodyHtml += '<div style="font-weight:700;margin-bottom:6px;color:var(--accent-gold)">12 阶好运词条图鉴（' + state.unlockedLvs.length + '/12）</div>'
+        + '<div style="display:flex;flex-wrap:wrap;margin:0 -3px 10px">';
+      for (var ti2 = 0; ti2 < Cat.TILES.length; ti2 += 1) {
+        var td = Cat.TILES[ti2];
+        var gotLv = state.unlockedLvs.indexOf(td.lv) !== -1;
+        bodyHtml += '<div style="width:33.33%;padding:3px"><div style="border-radius:8px;padding:7px 4px;text-align:center;font-size:11px;font-weight:700;'
+          + (gotLv ? ('background:' + td.bg + ';color:' + td.fg + ';border:1px solid ' + td.border) : 'background:rgba(255,255,255,0.05);color:var(--text-muted);border:1px dashed rgba(229,185,98,0.2)')
+          + '">' + (gotLv ? (td.val + '<br>' + td.name) : ('Lv' + td.lv + '<br>未解锁')) + '</div></div>';
+      }
+      bodyHtml += '</div><div style="font-weight:700;margin-bottom:6px;color:var(--accent-gold)">我的运势签册（已收 ' + state.fortunes.length + ' 张）</div>';
+      if (state.fortunes.length === 0) {
+        bodyHtml += '<div class="list-item"><div class="list-info"><div class="list-title">尚未收集日签</div><div class="list-sub">点击底部「摇今日好运签」收藏你的第一张 3:4 烫金日签吧~</div></div></div>';
+      } else {
+        for (var fi = 0; fi < state.fortunes.length; fi += 1) {
+          var fr = state.fortunes[fi];
+          var fd = Cat.getFortuneById(fr.fid);
+          var rm = Cat.RARITY_META[fr.r] || Cat.RARITY_META.COMMON;
+          bodyHtml += '<div class="list-item"><div class="list-info"><div class="list-title">' + fr.d + ' · ' + fd.title + '（' + rm.name + '）</div>'
+            + '<div class="list-sub">当日功德 ' + fr.merit + ' · 最高「' + Cat.getTileByLv(fr.lv).name + '」</div></div>'
+            + '<button class="action-btn secondary" data-view-fortune="' + fi + '" type="button">重晒海报</button></div>';
+        }
       }
     }
 
@@ -846,18 +879,28 @@
         if (r.ok) {
           Audio.playRewardDing();
           Audio.vibrate('heavy', Bridge);
-          showToast('🏅 领取成就 +' + r.merit + ' 功德！当前境界：' + r.title);
+          showToast('领取成就 +' + r.merit + ' 功德！当前境界：' + r.title);
           renderAll();
           scheduleSave(true);
           openHallModal('ach');
         }
       });
     }
+
+    var vfBtns = el.modalBody.querySelectorAll('[data-view-fortune]');
+    for (var vi = 0; vi < vfBtns.length; vi += 1) {
+      vfBtns[vi].addEventListener('click', function (ev) {
+        var fIdx = Number(ev.currentTarget.getAttribute('data-view-fortune'));
+        var rec = state.fortunes[fIdx];
+        if (!rec) return;
+        showPosterModalForRecord(rec, Cat.getFortuneById(rec.fid), Cat.RARITY_META[rec.r] || Cat.RARITY_META.COMMON);
+      });
+    }
   }
 
   // 4. 4 大原生排行榜弹窗
   function openRankModal() {
-    openModal('rank', '🏆 赛博福运排行榜');
+    openModal('rank', '赛博福运排行榜');
     var boards = [
       { id: 1, name: '今日功德', defPeriod: 'day' },
       { id: 2, name: '今日同题', defPeriod: 'day' },
@@ -905,6 +948,86 @@
     });
   }
 
+  function showPosterModalForRecord(record, fortune, meta) {
+    lastPosterDataUrl = Painter.renderFortunePoster({
+      meta: meta,
+      fortune: fortune,
+      record: record,
+      titleName: Eng.getCurrentTitle(state),
+      shrineSum: Eng.getShrineSum(state),
+      hasGoldFrame: (state.shrine[4] || 0) >= 1,
+      hasFanBadge: state.hasFanBadge,
+      dailyScore: state.daily.bestTodayScore
+    });
+
+    openModal('fortune', '好运日签 · ' + meta.name);
+    el.modalBody.innerHTML =
+      '<img class="poster-preview" src="' + lastPosterDataUrl + '" alt="今日好运签海报">'
+      + '<div class="poster-actions">'
+      + '<button class="action-btn secondary" id="btn-poster-save" type="button">保存相册</button>'
+      + '<button class="action-btn secondary" id="btn-poster-share" type="button">分享好友</button>'
+      + '<button class="action-btn" id="btn-poster-note" type="button">一键发笔记</button>'
+      + '</div>'
+      + '<div id="reward-author-wrap" style="text-align:center;margin-top:6px"></div>'
+      + '<div class="follow-banner">点右上角「··· → 关注」，在作者个人简介获取专属关注礼包码，一次领全套粉丝好礼 ↗</div>';
+
+    document.getElementById('btn-poster-save').addEventListener('click', function () {
+      Bridge.saveImageToAlbum(lastPosterDataUrl).then(function (r) {
+        showToast(r.message || (r.ok ? '已保存到相册' : '保存失败'));
+      });
+    });
+
+    document.getElementById('btn-poster-share').addEventListener('click', function () {
+      if (state.shareDaily.count >= 10) {
+        showToast('今日直接分享次数已满，可保存相册或发笔记传好运');
+        return;
+      }
+      Bridge.shareMiniToolCard().then(function (r) {
+        if (r.ok) {
+          state.shareDaily.count += 1;
+          scheduleSave(false);
+        }
+        showToast(r.message);
+      });
+    });
+
+    document.getElementById('btn-poster-note').addEventListener('click', function () {
+      var tpl = Cat.NOTE_TEMPLATES[Math.floor(Math.random() * Cat.NOTE_TEMPLATES.length)];
+      var maxTile = Cat.getTileByLv(record.lv).name;
+      var fill = function (s) {
+        return s.replace(/\{rarityName\}/g, meta.name)
+          .replace(/\{maxTile\}/g, maxTile)
+          .replace(/\{signTitle\}/g, fortune.title)
+          .replace(/\{streak\}/g, String(record.st || 1))
+          .replace(/\{dailyScore\}/g, String(state.daily.bestTodayScore || 0));
+      };
+      Bridge.postResultNote({
+        title: fill(tpl.title),
+        content: fill(tpl.content),
+        imageDataUrl: lastPosterDataUrl
+      }).then(function (r) {
+        showToast(r.message);
+      });
+    });
+
+    Bridge.canUseRewardAuthor().then(function (ok) {
+      var wrap = document.getElementById('reward-author-wrap');
+      if (!ok || !wrap) return;
+      if (meta.code === 'SUPER' || meta.code === 'KOI_SSR' || state.checkin.streakDays >= 3) {
+        wrap.innerHTML = '<button class="action-btn secondary" id="btn-reward-author" type="button">请作者喝杯好运茶</button>';
+        document.getElementById('btn-reward-author').addEventListener('click', function () {
+          Bridge.triggerRewardAuthor().then(function (rr) {
+            if (rr.ok) {
+              sessionRewarded = true;
+              Bridge.setCloseRetentionEnabled(false);
+              showToast('感谢请喝好运茶，祝你诸事顺遂！');
+            }
+          });
+        });
+      }
+    });
+  }
+
   // 5. 摇今日好运签 & 3:4 海报出片弹窗
   function openFortuneModal() {
     Audio.unlock();
@@ -929,83 +1052,7 @@
     renderAll();
     scheduleSave(true);
 
-    lastPosterDataUrl = Painter.renderFortunePoster({
-      meta: res.meta,
-      fortune: res.fortune,
-      record: res.record,
-      titleName: Eng.getCurrentTitle(state),
-      shrineSum: Eng.getShrineSum(state),
-      hasGoldFrame: (state.shrine[4] || 0) >= 1,
-      hasFanBadge: state.hasFanBadge,
-      dailyScore: state.daily.bestTodayScore
-    });
-
-    openModal('fortune', '🎋 今日好运签 · ' + res.meta.name);
-    el.modalBody.innerHTML =
-      '<img class="poster-preview" src="' + lastPosterDataUrl + '" alt="今日好运签海报">'
-      + '<div class="poster-actions">'
-      + '<button class="action-btn secondary" id="btn-poster-save" type="button">保存相册</button>'
-      + '<button class="action-btn secondary" id="btn-poster-share" type="button">分享好友</button>'
-      + '<button class="action-btn" id="btn-poster-note" type="button">一键发笔记</button>'
-      + '</div>'
-      + '<div id="reward-author-wrap" style="text-align:center;margin-top:6px"></div>'
-      + '<div class="follow-banner">点右上角「··· → 关注」，明天 0 点抢先接新签！作者主页简介还藏有粉丝专属礼包码哦 ↗</div>';
-
-    document.getElementById('btn-poster-save').addEventListener('click', function () {
-      Bridge.saveImageToAlbum(lastPosterDataUrl).then(function (r) {
-        showToast(r.message || (r.ok ? '已保存到相册' : '保存失败'));
-      });
-    });
-
-    document.getElementById('btn-poster-share').addEventListener('click', function () {
-      if (state.shareDaily.count >= 10) {
-        showToast('今日直接分享次数已满，可保存相册或发笔记传好运');
-        return;
-      }
-      Bridge.shareMiniToolCard().then(function (r) {
-        if (r.ok) {
-          state.shareDaily.count += 1;
-          scheduleSave(false);
-        }
-        showToast(r.message);
-      });
-    });
-
-    document.getElementById('btn-poster-note').addEventListener('click', function () {
-      var tpl = Cat.NOTE_TEMPLATES[Math.floor(Math.random() * Cat.NOTE_TEMPLATES.length)];
-      var maxTile = Cat.getTileByLv(res.record.lv).name;
-      var fill = function (s) {
-        return s.replace(/\{rarityName\}/g, res.meta.name)
-          .replace(/\{maxTile\}/g, maxTile)
-          .replace(/\{signTitle\}/g, res.fortune.title)
-          .replace(/\{streak\}/g, String(res.record.st || 1))
-          .replace(/\{dailyScore\}/g, String(state.daily.bestTodayScore || 0));
-      };
-      Bridge.postResultNote({
-        title: fill(tpl.title),
-        content: fill(tpl.content),
-        imageDataUrl: lastPosterDataUrl
-      }).then(function (r) {
-        showToast(r.message);
-      });
-    });
-
-    Bridge.canUseRewardAuthor().then(function (ok) {
-      var wrap = document.getElementById('reward-author-wrap');
-      if (!ok || !wrap) return;
-      if (res.meta.code === 'SUPER' || res.meta.code === 'KOI_SSR' || state.checkin.streakDays >= 3) {
-        wrap.innerHTML = '<button class="action-btn secondary" id="btn-reward-author" type="button">🍵 投币添香火，请作者喝杯好运茶</button>';
-        document.getElementById('btn-reward-author').addEventListener('click', function () {
-          Bridge.triggerRewardAuthor().then(function (rr) {
-            if (rr.ok) {
-              sessionRewarded = true;
-              Bridge.setCloseRetentionEnabled(false);
-              showToast('感谢请喝好运茶，祝你诸事顺遂！');
-            }
-          });
-        });
-      }
-    });
+    showPosterModalForRecord(res.record, res.fortune, res.meta);
   }
 
   // =========================================================
@@ -1047,6 +1094,34 @@
     el.boardTouch.addEventListener('touchend', function () {
       tracking = false;
     }, { passive: true });
+
+    // PC 模拟器鼠标拖拽支持
+    var mouseDown = false;
+    el.boardTouch.addEventListener('mousedown', function (e) {
+      if (e.button !== 0) return;
+      startX = e.clientX;
+      startY = e.clientY;
+      mouseDown = true;
+      fired = false;
+    });
+    global.addEventListener('mousemove', function (e) {
+      if (!mouseDown || fired) return;
+      var dx = e.clientX - startX;
+      var dy = e.clientY - startY;
+      var ax = Math.abs(dx);
+      var ay = Math.abs(dy);
+      if (Math.max(ax, ay) < 24) return;
+      if (ax > ay * 1.35) {
+        fired = true;
+        handleSlide(dx > 0 ? 'right' : 'left');
+      } else if (ay > ax * 1.35) {
+        fired = true;
+        handleSlide(dy > 0 ? 'down' : 'up');
+      }
+    });
+    global.addEventListener('mouseup', function () {
+      mouseDown = false;
+    });
 
     // 格子点击（法宝选格）
     el.boardGrid.addEventListener('click', function (e) {
@@ -1284,13 +1359,11 @@
     renderAll();
     stagePainter.resize();
 
-    // 评论区接好运快照回流检测
+    // 评论区接好运快照回流检测（按自然日严格去重，防止重复领功德）
     var snap = await Bridge.getLaunchSnapshot();
-    var parsedSnap = Eng.parseCommentSnapshot(snap);
-    if (parsedSnap && parsedSnap.date === state.todayDate) {
-      state.totalMerit += 15;
-      state.todayMerit += 15;
-      showToast('✨ 收到来自「' + parsedSnap.title + '」的今日好运，获赠 +15 结缘功德！');
+    var blessRes = Eng.claimCommentSnapshotBlessing(state, snap, Date.now());
+    if (blessRes.ok) {
+      showToast('收到来自「' + blessRes.title + '」的今日好运，获赠 +' + blessRes.merit + ' 结缘功德！');
       renderHud();
       scheduleSave(true);
     }

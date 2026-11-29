@@ -57,7 +57,7 @@
     var idleSince = 0;
     var skinId = 'rosewood';
     var malletId = 'default';
-    var inFlow = false;
+    var flowUntil = 0;
     var focusMode = false;
     var shrineLvs = [0, 0, 0, 0, 0];
 
@@ -111,7 +111,7 @@
     function setVisualState(opts) {
       if (opts.skinId) skinId = opts.skinId;
       if (opts.malletId) malletId = opts.malletId;
-      if (typeof opts.inFlow === 'boolean') inFlow = opts.inFlow;
+      if (typeof opts.flowUntil === 'number') flowUntil = opts.flowUntil;
       if (typeof opts.focusMode === 'boolean') focusMode = opts.focusMode;
       if (Array.isArray(opts.shrine)) shrineLvs = opts.shrine.slice();
       drawOnce();
@@ -220,8 +220,9 @@
       var cy = height * (focusMode ? 0.54 : 0.60);
       var baseSize = Math.min(width * 0.42, height * (focusMode ? 0.64 : 0.72));
 
-      // 心流呼吸光晕
-      if (inFlow) {
+      // 心流呼吸光晕（按时间戳自动熄灭，零空转耗电）
+      var isFlowActive = Date.now() < flowUntil;
+      if (isFlowActive) {
         var glow = ctx.createRadialGradient(cx, cy, baseSize * 0.2, cx, cy, baseSize * 0.95);
         glow.addColorStop(0, 'rgba(245, 196, 81, 0.36)');
         glow.addColorStop(1, 'rgba(245, 196, 81, 0)');
@@ -231,14 +232,15 @@
         ctx.fill();
       }
 
-      // 两侧已点亮祈福龛摆件 (AIGC 贴图优先)
+      // 两侧完整展示全部 5 件已点亮祈福龛摆件 (AIGC 贴图优先)
       if (!focusMode) {
-        var ornSize = Math.min(44, height * 0.28);
+        var ornSize = Math.min(42, height * 0.26);
         var slots = [
-          { idx: 0, x: width * 0.12, y: cy + 4 },
-          { idx: 1, x: width * 0.23, y: cy + 16 },
-          { idx: 2, x: width * 0.77, y: cy + 16 },
-          { idx: 4, x: width * 0.88, y: cy + 4 }
+          { idx: 0, x: width * 0.10, y: cy - 8 },
+          { idx: 1, x: width * 0.20, y: cy + 20 },
+          { idx: 3, x: width * 0.14, y: cy - 38 },
+          { idx: 2, x: width * 0.80, y: cy + 20 },
+          { idx: 4, x: width * 0.90, y: cy - 8 }
         ];
         for (var s = 0; s < slots.length; s += 1) {
           var sl = slots[s];
@@ -356,7 +358,7 @@
     function loop(now) {
       var dt = Math.min(50, Math.max(8, now - lastFrameTs)) / 16.67;
       lastFrameTs = now;
-      var active = inFlow;
+      var active = Date.now() < flowUntil;
 
       if (hitAnim > 0.01) { hitAnim *= Math.pow(0.78, dt); active = true; } else { hitAnim = 0; }
       if (malletAnim > 0.01) { malletAnim *= Math.pow(0.80, dt); active = true; } else { malletAnim = 0; }

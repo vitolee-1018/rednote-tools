@@ -205,28 +205,24 @@
     { minAch: 20, title: '天选锦鲤本鲤' }
   ];
 
-  // 个人主页「关注领礼包码」纯离线双哈希库（源码严禁存放明文口令）
+  // 个人主页简介「关注领礼包码」纯离线双哈希库（精简为 1 个全量福利大礼包，源码严禁存放明文口令）
   var GIFT_CATALOG = [
     {
       id: 'GIFT_FOLLOW_MAIN',
       hash: '89829f70_27324c34',
-      name: '主页关注大礼包',
-      desc: '+288 功德 · 消业障×2 · 移形换影×1 · 限定徽章「头号有缘人」',
-      reward: { merit: 288, cleanseTicket: 2, swapTickets: 1, fanBadge: true }
-    },
-    {
-      id: 'GIFT_PIN_GUIDE',
-      hash: 'f3581468_78ebc32a',
-      name: '置顶攻略福利礼',
-      desc: '+200 功德 · 点石成金×1 · 招财猫皮肤直通（已有折算+80功德）',
-      reward: { merit: 200, upgradeTickets: 1, unlockSkin: 'lucky_cat', dupSkinMerit: 80 }
-    },
-    {
-      id: 'GIFT_UPDATE_GIFT',
-      hash: 'f9a9151d_0723b641',
-      name: '听劝更新回流礼',
-      desc: '+200 功德 · 补签福卡×1 · 赐福召唤券×3',
-      reward: { merit: 200, makeupCard: 1, blessTickets: 3 }
+      name: '个人主页关注全套大礼包',
+      desc: '+688 功德 · 消业障×2 · 移形换影×1 · 点石成金×1 · 赐福券×3 · 补签福卡×1 · 招财猫皮肤直通 · 限定角标「头号有缘人」',
+      reward: {
+        merit: 688,
+        cleanseTicket: 2,
+        swapTickets: 1,
+        upgradeTickets: 1,
+        blessTickets: 3,
+        makeupCard: 1,
+        unlockSkin: 'lucky_cat',
+        dupSkinMerit: 80,
+        fanBadge: true
+      }
     }
   ];
 

@@ -216,26 +216,16 @@ test('7. Unified Check-in & Fortune Draw never double-count streakDays; 7-day +2
   assert.equal(f7.meta.code, 'KOI_SSR');
 });
 
-test('8. Homepage Gift Code dual-hash verification, case/space tolerance, single-use & 5-fail 30s lockout', () => {
+test('8. Single homepage bio Gift Code dual-hash verification, full bundle reward, single-use, 5-fail 30s lockout & comment snapshot daily dedup', () => {
   const sb = createSandbox();
   const E = sb.CyberMuyuEngine;
   const t0 = 1795800000000;
   const s = E.createInitialState(t0);
 
-  // Ensure plaintext codes do NOT appear anywhere in catalog.js source
+  // Ensure plaintext code does NOT appear anywhere in catalog.js source
   const catalogSrc = fs.readFileSync(path.join(assetsDir, 'catalog.js'), 'utf8');
   assert.equal(catalogSrc.includes('CYBER666'), false);
-  assert.equal(catalogSrc.includes('KOI2026'), false);
-  assert.equal(catalogSrc.includes('FUXI888'), false);
-
-  // Valid code with lowercase & whitespace
-  const ok1 = E.redeemGiftCode(s, '  cyber666 ', t0);
-  assert.equal(ok1.ok, true);
-  assert.equal(ok1.meritGain, 288);
-  assert.equal(s.hasFanBadge, true);
-
-  // Duplicate redemption blocked
-  assert.equal(E.redeemGiftCode(s, 'CYBER666', t0).reason, 'already_redeemed');
+  assert.equal(sb.CyberMuyuCatalog.GIFT_CATALOG.length, 1);
 
   // 5 consecutive invalid attempts trigger 30s lockout
   for (let i = 0; i < 4; i += 1) {
@@ -245,11 +235,29 @@ test('8. Homepage Gift Code dual-hash verification, case/space tolerance, single
   assert.equal(lock.reason, 'locked');
   assert.equal(lock.waitSec, 30);
 
-  // Still locked at +10s, unlocked at +31s
-  assert.equal(E.redeemGiftCode(s, 'KOI2026', t0 + 10000).reason, 'locked');
-  const ok2 = E.redeemGiftCode(s, 'KOI2026', t0 + 31000);
-  assert.equal(ok2.ok, true);
+  // Still locked at +10s, unlocked at +31s -> redeems full bundle in one go
+  assert.equal(E.redeemGiftCode(s, '  cyber666 ', t0 + 10000).reason, 'locked');
+  const ok1 = E.redeemGiftCode(s, '  cyber666 ', t0 + 31000);
+  assert.equal(ok1.ok, true);
+  assert.equal(ok1.meritGain, 688);
+  assert.equal(s.hasFanBadge, true);
   assert.equal(s.unlockedSkins.includes('lucky_cat'), true);
+  assert.equal(s.props.cleanseTickets, 2);
+  assert.equal(s.props.swapTickets, 1);
+  assert.equal(s.props.upgradeTickets, 1);
+  assert.equal(s.props.blessTickets, 3);
+  assert.equal(s.checkin.makeupCard, 1);
+
+  // Duplicate redemption blocked
+  assert.equal(E.redeemGiftCode(s, 'CYBER666', t0 + 32000).reason, 'already_redeemed');
+
+  // Comment snapshot blessing strictly once per day
+  const snap = E.buildCommentSnapshot(s);
+  const b1 = E.claimCommentSnapshotBlessing(s, snap, t0 + 33000);
+  assert.equal(b1.ok, true);
+  assert.equal(b1.merit, 15);
+  const b2 = E.claimCommentSnapshotBlessing(s, snap, t0 + 34000);
+  assert.equal(b2.reason, 'already_claimed');
 });
 
 test('9. Balance-check arithmetic: exact 20 achievements (2,000 merit), exact shrine (8,200), note templates & zero forbidden APIs', () => {
