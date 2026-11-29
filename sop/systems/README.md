@@ -11,6 +11,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | **01** | **签到系统（Check-in）** | 全品类（尤以经营/合成/收集/养成类为主） | 次日留存、7日长线预期、零成本破冰反馈 | [01-checkin-system.md](./01-checkin-system.md) |
 | **02** | **成就与图鉴系统（Achievements & Compendium）** | 全品类（收集/经营/合成/技巧挑战类） | 延长游戏寿命、短中长期渐进解锁、晒图炫耀闭环 | [02-achievement-and-compendium.md](./02-achievement-and-compendium.md) |
+| **03** | **粉丝裂变与涨粉转化系统（Viral Growth & Followers）** | 全品类（竞技 PK / 经营打卡 / 轻量测验） | 3:4 出片拉新、评论区接龙、暗号导粉、胶囊关注引导 | [03-viral-and-follower-system.md](./03-viral-and-follower-system.md) |
 | *待扩展* | *体力/精力系统、段位系统、抽卡/盲盒系统、每日挑战赛* | — | — | — |
 
 ---
