@@ -33,14 +33,15 @@ Canvas 2D 生成 `900×1200`（严格 3:4）战绩海报供「保存相册」与
 ## Step 3.3 美术资产与上架图标/封面生产（双路径协同）
 
 ### 路径 A：AI 风格锁死提示词 → 用户生成（ChatGPT 等）→ 本地脚本自动抠图切图（手绘/水彩/卡通风首选）
-1. **一次性盘点全量清单**（严禁分批漏画导致新旧画风混杂）：
-   - 场景背景（如老旧/翻新双态像素对齐图）；
-   - 核心物品图集（按 `N×M` 均匀纯白底网格排布）；
-   - 角色/宠物图集；
-   - **全套 UI 小图标图集**（体力/星星/金币/导航栏/音量开与关/拍照/礼物/闹钟/奖章等，彻底替换系统 emoji）；
-   - 特殊状态遮罩（如蛛网、锁头、徽章等）。
+1. **先查公共素材库，再盘点增量清单**（避免重复画通用 UI 图标，同时保证全量资产画风统一）：
+   - **优先复用 `shared/art/`**：先查阅 `shared/art/manifest.json`，通用手绘 UI 小图标（如 `watercolor/ui-icons.png`）、通用遮罩（`watercolor/locks.png`）等直接声明引用，运行 `node scripts/sync-shared.mjs` 按需同步到 `<game>/dist/assets/img/`；
+   - **增量盘点本游戏专属资产**：场景背景（旧/新双态）、核心物品图集（`N×M` 纯白底网格）、专属角色/宠物图集与本游戏特有图标。
 2. **输出统一风格锁死 Prompt**：由 Agent 编写带明确画风、色调、纯白底、无文字、固定行列网格的 Prompt，交由用户在 ChatGPT 等生图工具生成原图并传回。
-3. **本地脚本自动抠图与打包**：用本机 Edge Headless Canvas 脚本执行 **BFS 漫水填充去白底 + 边缘跨格杂点过滤**，输出紧凑透明 PNG 图集（兼顾清晰度与 ZIP 体积预算）。
+3. **标准 CLI 一键抠图切图**：使用仓库标准化的 `scripts/cutout-grid.mjs` 执行 **BFS 漫水填充去白底 + 可选边缘跨格杂点过滤（`--edge-speck`）**，输出紧凑透明 PNG 图集：
+   ```powershell
+   node scripts/cutout-grid.mjs --src "<raw.jpg>" --out "<out.png>" --cols 4 --rows 4 --cell 96 --edge-speck
+   ```
+   若新产出的 UI 图标/贴纸具备跨项目复用价值，直接沉淀进 `shared/art/<style>/` 并在 `manifest.json` 登记。
 
 ### 路径 B：本地高精 SVG/Canvas + Edge Headless 渲染（极简杂志风 / 精准中文排版首选）
 > 适用于 `publish-assets/icon.png`（`1024×1024`）与 `publish-assets/cover-3x4.png`（`900×1200`）或极简扁平游戏画面（零配额限制、中文排版精准无乱码）。

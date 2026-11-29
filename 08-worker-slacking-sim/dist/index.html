@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <title>打工人摸鱼模拟器</title>
+  <style>
+    :root {
+      --header-safe-top: 52px;
+      --app-height: 100vh;
+      --bg-paper: #FFFDF4;
+      --ink: #18181B;
+      --red: #FF3B5C;
+      --yellow: #FFE033;
+      --green: #00D67D;
+      --blue: #2B7FFF;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: var(--bg-paper);
+      background-image: linear-gradient(to right, #EAE5D3 1px, transparent 1px),
+                        linear-gradient(to bottom, #EAE5D3 1px, transparent 1px);
+      background-size: 24px 24px;
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+      user-select: none; -webkit-user-select: none;
+    }
+    .app-shell {
+      position: relative; width: 100%; max-width: 480px; height: var(--app-height);
+      margin: 0 auto; display: flex; flex-direction: column;
+      padding-top: var(--header-safe-top);
+      padding-bottom: env(safe-area-inset-bottom, 8px);
+    }
+    .is-hidden { display: none !important; }
+    .top-hud {
+      height: 46px; flex-shrink: 0; display: flex; align-items: center;
+      justify-content: space-between; padding: 0 12px;
+    }
+    .hud-pill {
+      display: inline-flex; align-items: center; padding: 5px 10px;
+      background: #FFF; border: 2.5px solid var(--ink); border-radius: 10px;
+      box-shadow: 2px 2px 0 var(--ink); font-size: 13px; font-weight: 800;
+    }
+    .home-stage {
+      flex: 1; display: flex; flex-direction: column; align-items: center;
+      justify-content: space-between; padding: 10px 16px 14px; overflow: hidden;
+    }
+    .hero-card {
+      width: 100%; background: #FFF; border: 3px solid var(--ink); border-radius: 18px;
+      box-shadow: 5px 5px 0 var(--ink); padding: 16px 14px; text-align: center;
+    }
+    .hero-badge {
+      display: inline-block; background: var(--yellow); border: 2px solid var(--ink);
+      border-radius: 8px; padding: 3px 10px; font-size: 12px; font-weight: 800;
+    }
+    .hero-title { margin: 10px 0 4px; font-size: 26px; font-weight: 900; letter-spacing: -0.5px; }
+    .hero-sub { margin: 0; font-size: 13px; color: #475569; font-weight: 600; }
+    .punch-cta {
+      width: 100%; height: 60px; background: var(--red); color: #FFF;
+      border: 3px solid var(--ink); border-radius: 16px;
+      box-shadow: 4px 4px 0 var(--ink); font-size: 20px; font-weight: 900;
+      cursor: pointer;
+    }
+  </style>
+  <link rel="stylesheet" href="./assets/style.css">
+  <script defer src="./assets/xhs-bridge.js"></script>
+  <script defer src="./assets/ui-icons.js"></script>
+  <script defer src="./assets/catalog.js"></script>
+  <script defer src="./assets/microgame-engine.js"></script>
+  <script defer src="./assets/audio.js"></script>
+  <script defer src="./assets/stage-renderer.js"></script>
+  <script defer src="./assets/app.js"></script>
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- 顶部固定高度 HUD -->
+    <header class="top-hud">
+      <div class="hud-left">
+        <span class="hud-pill" id="hud-clock">09:00 · 第1关</span>
+        <span class="hud-pill hud-wage" id="hud-wage">¥0</span>
+      </div>
+      <div class="hud-right">
+        <span class="hud-pill hud-sanity" id="hud-sanity">❤️❤️❤️</span>
+        <button type="button" class="icon-btn" id="btn-mute" aria-label="静音切换">🔊</button>
+      </div>
+    </header>
+
+    <!-- HOME 打卡机首屏（Zero-JS 立即可见） -->
+    <main id="screen-home" class="home-stage">
+      <div class="hero-card">
+        <span class="hero-badge">PUNCH-IN · 今日班次</span>
+        <h1 class="hero-title">打工人摸鱼模拟器</h1>
+        <p class="hero-sub">24个职场热梗 × 3档变体 · 5秒一关防破防</p>
+        <div class="hero-preview-row" id="home-preview-sprites">
+          <div class="sprite-box is-placeholder" style="width:76px;height:76px;background:#FFFDF4;">
+            <span class="sprite-emoji">😐</span><span class="sprite-label">打工人</span>
+          </div>
+          <span class="vs-spark">⚡</span>
+          <div class="sprite-box is-placeholder" style="width:76px;height:76px;background:#FFE4E6;">
+            <span class="sprite-emoji">😈</span><span class="sprite-label">老板</span>
+          </div>
+        </div>
+        <div class="home-stats-bar" id="home-stats-bar">最高段位：职场小透明 · 病历 0/14</div>
+      </div>
+
+      <div id="pk-banner" class="pk-banner is-hidden">
+        <span id="pk-banner-text">同工位挑战中</span>
+        <button type="button" id="btn-pk-cancel" class="pk-cancel-btn">取消</button>
+      </div>
+
+      <div class="home-actions">
+        <button type="button" id="btn-start-normal" class="punch-cta">🔴 上班打卡（随机班次）</button>
+        <div class="sub-cta-row">
+          <button type="button" id="btn-start-daily" class="sub-cta is-yellow">📅 今日同款班次</button>
+          <button type="button" id="btn-open-pk" class="sub-cta">⚔️ 挑战码PK</button>
+        </div>
+        <div class="nav-dock">
+          <button type="button" id="btn-open-dex" class="dock-btn">📋 病历图鉴 <span id="badge-dex-new" class="red-dot is-hidden"></span></button>
+          <button type="button" id="btn-open-ach" class="dock-btn">🏅 职场成就 <span id="badge-ach-new" class="red-dot is-hidden"></span></button>
+          <button type="button" id="btn-open-rank" class="dock-btn is-hidden">🏆 富豪榜</button>
+          <button type="button" id="btn-open-code" class="dock-btn">🎁 工位暗号</button>
+        </div>
+      </div>
+    </main>
+
+    <!-- PLAY 游戏主舞台 -->
+    <section id="screen-play" class="play-stage is-hidden">
+      <div class="play-meta-bar">
+        <span id="play-phase-tag" class="phase-tag">早高峰 1.0x</span>
+        <span id="play-mod-tag" class="mod-tag is-hidden"></span>
+        <span id="play-pk-line" class="pk-line is-hidden"></span>
+      </div>
+
+      <div id="play-arena" class="play-arena">
+        <!-- 砸屏口令 / 过关 / 失败 / 掀桌演出叠层 -->
+        <div id="stage-overlay" class="stage-overlay is-hidden"></div>
+        <!-- 交互内容容器 -->
+        <div id="stage-content" class="stage-content"></div>
+      </div>
+
+      <div class="fuse-bar-wrap">
+        <div class="fuse-track">
+          <div id="fuse-fill" class="fuse-fill"></div>
+        </div>
+        <span id="fuse-time" class="fuse-time">4.5s</span>
+      </div>
+    </section>
+
+    <!-- RESULT 结算页 -->
+    <section id="screen-result" class="result-stage is-hidden">
+      <div class="result-card" id="result-card">
+        <div class="result-head">
+          <span id="res-rarity" class="res-rarity">SSR</span>
+          <span id="res-mode-tag" class="res-mode-tag">今日班次</span>
+        </div>
+        <div class="result-hero">
+          <div id="res-sprite-slot"></div>
+          <div class="result-hero-info">
+            <h2 id="res-diag-name" class="res-diag-name">六边形摸鱼天尊</h2>
+            <p id="res-wage" class="res-wage">窝囊费 ¥1,280</p>
+            <p id="res-tier-info" class="res-tier-info">段位：摸鱼课代表（距下一档差 ¥120）</p>
+          </div>
+        </div>
+        <div id="res-tags-grid" class="res-tags-grid"></div>
+        <div id="res-prescription" class="res-prescription"></div>
+        <div class="res-pk-box">
+          <span>同工位挑战码（长按复制）：</span>
+          <strong id="res-pk-code" class="selectable-text">K7M3P9</strong>
+        </div>
+      </div>
+
+      <div id="res-toast" class="res-toast is-hidden"></div>
+
+      <div class="result-actions">
+        <div class="res-share-row">
+          <button type="button" id="btn-save-poster" class="res-btn">💾 保存</button>
+          <button type="button" id="btn-share-card" class="res-btn">📤 分享</button>
+          <button type="button" id="btn-post-note" class="res-btn is-yellow">📝 发笔记</button>
+        </div>
+        <button type="button" id="btn-replay" class="punch-cta">🔄 再上一班</button>
+        <div class="res-bottom-links">
+          <button type="button" id="btn-res-home" class="link-btn">返回打卡机</button>
+          <button type="button" id="btn-follow-guide" class="link-btn">关注蹲新关</button>
+          <button type="button" id="btn-reward-author" class="link-btn is-hidden">☕ 请喝冰美式</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 通用弹窗 Modal（图鉴 / 成就 / 排行榜 / 挑战码 / 工位暗号 / 18:00下班抉择） -->
+    <div id="modal-backdrop" class="modal-backdrop is-hidden">
+      <div class="modal-panel">
+        <div class="modal-header">
+          <h3 id="modal-title" class="modal-title">标题</h3>
+          <button type="button" id="modal-close" class="modal-close">✕</button>
+        </div>
+        <div id="modal-body" class="modal-body"></div>
+      </div>
+    </div>
+
+    <!-- 03 胶囊精准关注引导浮层 -->
+    <div id="follow-overlay" class="follow-overlay is-hidden">
+      <div class="follow-popover">
+        <div class="follow-arrow"></div>
+        <div class="follow-kicker">新奇葩关卡 & 隐藏诊断书持续更新中</div>
+        <div class="follow-title">点右上角「···」→「关注作者」</div>
+        <div class="follow-desc">顺便去作者主页置顶笔记找「工位暗号」，免费解锁隐藏 SSR 诊断书！</div>
+        <div class="follow-actions">
+          <button type="button" id="btn-follow-ok" class="follow-ok">知道啦</button>
+          <button type="button" id="btn-follow-mute" class="follow-mute">不再提示</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 切后台 0.8s 回神保护层 -->
+    <div id="resume-guard" class="resume-guard is-hidden">
+      <div class="resume-pill">☕ 工位回神中… <span id="resume-sec">0.8</span>s</div>
+    </div>
+  </div>
+</body>
+</html>
