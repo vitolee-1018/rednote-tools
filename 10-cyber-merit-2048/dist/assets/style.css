@@ -88,10 +88,77 @@ html, body {
 }
 
 body.has-bg-altar {
-  background-image: url('./img/bg-altar.webp');
+  background-image: url('./img/bg-altar.jpg');
   background-size: cover;
-  background-position: center;
+  background-position: center bottom;
 }
+
+body.has-bg-altar .board-wrap {
+  background: rgba(26, 20, 18, 0.78);
+}
+
+/* AIGC 4x3 国潮 UI 图标精灵 */
+.aigc-ico {
+  display: inline-block;
+  width: 20px;
+  height: 20px;
+  vertical-align: middle;
+  background-image: url('./img/ui-icons.png');
+  background-size: 400% 300%;
+  background-repeat: no-repeat;
+  flex-shrink: 0;
+}
+
+.aigc-ico.sm { width: 16px; height: 16px; margin-right: 3px; }
+.aigc-ico.lg { width: 22px; height: 22px; margin-right: 6px; }
+.ico-checkin { background-position: 0% 0%; }
+.ico-rank { background-position: 33.333% 0%; }
+.ico-gift { background-position: 66.667% 0%; }
+.ico-sound-on { background-position: 100% 0%; }
+.ico-sound-off { background-position: 0% 50%; }
+.ico-bless { background-position: 33.333% 50%; }
+.ico-props { background-position: 66.667% 50%; }
+.ico-undo { background-position: 100% 50%; }
+.ico-hall { background-position: 0% 100%; }
+.ico-focus { background-position: 33.333% 100%; }
+.ico-auto { background-position: 66.667% 100%; }
+.ico-fortune { background-position: 100% 100%; }
+
+/* 棋盘内 AIGC 特效精灵 (board-fx.png 2x2) */
+.fx-sprite {
+  width: 34px;
+  height: 34px;
+  background-image: url('./img/board-fx.png');
+  background-size: 200% 200%;
+  background-repeat: no-repeat;
+}
+.fx-halo {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 22px;
+  height: 22px;
+  background-image: url('./img/board-fx.png');
+  background-size: 200% 200%;
+  background-position: 0% 0%;
+  pointer-events: none;
+}
+.fx-cloud { background-position: 100% 0%; }
+.fx-rock { background-position: 0% 100%; }
+
+/* 功德堂 AIGC 预览缩略图 */
+.sprite-thumb {
+  width: 44px;
+  height: 44px;
+  margin-right: 10px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  background-color: rgba(255, 255, 255, 0.06);
+  background-repeat: no-repeat;
+}
+.thumb-muyu { background-image: url('./img/muyu-skins.png'); background-size: 300% 200%; }
+.thumb-mallet { background-image: url('./img/mallets.png'); background-size: 200% 200%; }
+.thumb-shrine { background-image: url('./img/shrine-items.png'); background-size: 300% 200%; }
 
 .app-shell {
   position: relative;
@@ -245,15 +312,14 @@ body.zen-focus .board-section {
 
 .board-wrap {
   position: relative;
-  width: 100%;
-  max-width: 286px;
-  padding-top: 100%;
-  max-height: 286px;
+  width: 276px;
+  height: 276px;
   border-radius: 14px;
   background: var(--board-bg);
   border: 1.5px solid rgba(229, 185, 98, 0.32);
   touch-action: none;
   overscroll-behavior: contain;
+  flex-shrink: 0;
 }
 
 .board-grid {
@@ -484,14 +550,14 @@ body.zen-focus .board-section {
   border: 1px solid rgba(229, 185, 98, 0.32);
   background: var(--bg-card);
   color: var(--text-primary);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
-}
-
-.tool-btn:active {
-  transform: scale(0.95);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
 }
 
 .cta-fortune {
@@ -505,6 +571,9 @@ body.zen-focus .board-section {
   font-weight: 700;
   letter-spacing: 0.5px;
   cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .cta-fortune:active {

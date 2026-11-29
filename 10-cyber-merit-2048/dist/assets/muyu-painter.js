@@ -286,27 +286,29 @@
       }
       ctx.restore();
 
-      // 木槌敲击动画
-      var mAngle = -0.35 + malletAnim * 0.48;
-      ctx.save();
-      ctx.translate(cx + baseSize * 0.58, cy - baseSize * 0.25);
-      ctx.rotate(mAngle);
+      // 木槌敲击动画（默认 AIGC 木鱼自带配套槌，仅在装备 4 款专属木槌或未加载贴图时额外叠画）
       var malDef = cat().getMalletById(malletId);
-      var mDrawn = malDef ? drawSheetCell(ctx, 'mallets', malDef.grid[0], malDef.grid[1], -44, -22, 56, 56) : false;
-      if (!mDrawn) {
-        ctx.strokeStyle = '#D6A45B';
-        ctx.lineWidth = 5;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(14, 16);
-        ctx.lineTo(-22, -10);
-        ctx.stroke();
-        ctx.fillStyle = '#F2C97D';
-        ctx.beginPath();
-        ctx.arc(-24, -12, 8, 0, Math.PI * 2);
-        ctx.fill();
+      if (malDef || !muyuDrawn) {
+        var mAngle = -0.35 + malletAnim * 0.48;
+        ctx.save();
+        ctx.translate(cx + baseSize * 0.56, cy - baseSize * 0.24);
+        ctx.rotate(mAngle);
+        var mDrawn = malDef ? drawSheetCell(ctx, 'mallets', malDef.grid[0], malDef.grid[1], -44, -22, 62, 62) : false;
+        if (!mDrawn) {
+          ctx.strokeStyle = '#D6A45B';
+          ctx.lineWidth = 5;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(14, 16);
+          ctx.lineTo(-22, -10);
+          ctx.stroke();
+          ctx.fillStyle = '#F2C97D';
+          ctx.beginPath();
+          ctx.arc(-24, -12, 8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
       }
-      ctx.restore();
 
       // 金箔粒子
       for (var k = 0; k < foils.length; k += 1) {

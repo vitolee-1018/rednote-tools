@@ -45,6 +45,13 @@
     btnRank: document.getElementById('btn-rank'),
     btnGift: document.getElementById('btn-gift'),
     btnMute: document.getElementById('btn-mute'),
+    icoMute: document.getElementById('ico-mute'),
+    txtFocus: document.getElementById('txt-focus'),
+    txtAutoZen: document.getElementById('txt-auto-zen'),
+    txtBless: document.getElementById('txt-bless'),
+    txtProps: document.getElementById('txt-props'),
+    txtUndo: document.getElementById('txt-undo'),
+    txtFortune: document.getElementById('txt-fortune'),
     metaLeft: document.getElementById('meta-left'),
     metaRight: document.getElementById('meta-right'),
     boardTouch: document.getElementById('board-touch-area'),
@@ -76,8 +83,14 @@
 
   function syncViewportHeight() {
     var h = (global.visualViewport && global.visualViewport.height) || global.innerHeight;
+    var w = (global.visualViewport && global.visualViewport.width) || global.innerWidth;
     if (h && h > 0) {
       document.documentElement.style.setProperty('--app-height', Math.round(h) + 'px');
+    }
+    if (el.boardTouch && w > 0 && h > 0) {
+      var side = Math.max(220, Math.min(288, Math.floor(w - 52), Math.floor(h * 0.36)));
+      el.boardTouch.style.width = side + 'px';
+      el.boardTouch.style.height = side + 'px';
     }
   }
 
@@ -118,7 +131,9 @@
   function renderHud() {
     el.hudTitle.textContent = Eng.getCurrentTitle(state);
     el.hudMerit.textContent = String(state.totalMerit);
-    el.btnMute.textContent = state.settings.sfx ? '🔊' : '🔇';
+    if (el.icoMute) {
+      el.icoMute.className = 'aigc-ico ' + (state.settings.sfx ? 'ico-sound-on' : 'ico-sound-off');
+    }
 
     var dots = Eng.getRedDots(state, Date.now());
     el.dotCheckin.className = 'red-dot' + (dots.checkin > 0 ? ' visible' : '');
@@ -127,28 +142,28 @@
     // 更新底部按钮文案
     if (activeMode === 'classic') {
       var blessCost = state.activeSkin === 'star_nebula' ? Eng.BLESS_COST_NEBULA : Eng.BLESS_COST_BASE;
-      el.btnBless.textContent = state.props.blessTickets > 0
-        ? ('✨赐福(券' + state.props.blessTickets + ')')
-        : ('✨赐福 -' + blessCost);
-      el.btnPropsToggle.textContent = '🧰法宝';
-      el.btnUndo.textContent = '↩撤回(' + state.classic.undoLeft + ')';
+      el.txtBless.textContent = state.props.blessTickets > 0
+        ? ('赐福(券' + state.props.blessTickets + ')')
+        : ('赐福 -' + blessCost);
+      el.txtProps.textContent = '法宝';
+      el.txtUndo.textContent = '撤回(' + state.classic.undoLeft + ')';
       el.btnUndo.disabled = state.classic.undoLeft <= 0 || !state.classic.undoSnap;
       el.btnBless.disabled = false;
       el.btnPropsToggle.disabled = false;
     } else if (activeMode === 'daily') {
       var k = state.daily.kits;
-      el.btnBless.textContent = '➕加5步(' + (k.steps5 || 0) + ')';
+      el.txtBless.textContent = '加5步(' + (k.steps5 || 0) + ')';
       el.btnBless.disabled = state.daily.done || (k.steps5 || 0) <= 0;
-      el.btnPropsToggle.textContent = '🎒锦囊';
+      el.txtProps.textContent = '锦囊';
       el.btnPropsToggle.disabled = state.daily.done;
-      el.btnUndo.textContent = '↻重开同题';
+      el.txtUndo.textContent = '重开同题';
       el.btnUndo.disabled = false;
     } else {
-      el.btnBless.textContent = state.rush.active ? '⚡极速中' : (state.rushPlaysToday === 0 ? '⚡免费开局' : '⚡开局 -50');
+      el.txtBless.textContent = state.rush.active ? '极速中' : (state.rushPlaysToday === 0 ? '免费开局' : '开局 -50');
       el.btnBless.disabled = state.rush.active;
-      el.btnPropsToggle.textContent = '🏁提前结算';
+      el.txtProps.textContent = '提前结算';
       el.btnPropsToggle.disabled = !state.rush.active;
-      el.btnUndo.textContent = '剩余 ' + (Eng.RUSH_DAILY_MAX - state.rushPlaysToday) + '次';
+      el.txtUndo.textContent = '剩' + (Eng.RUSH_DAILY_MAX - state.rushPlaysToday) + '次';
       el.btnUndo.disabled = true;
     }
 
@@ -156,11 +171,11 @@
     var prev = Eng.previewTodayRarity(state);
     var existing = Eng.findTodayFortune(state);
     if (existing && Cat.RARITY_META[prev.rarity].rank > Cat.RARITY_META[existing.r].rank) {
-      el.btnDrawFortune.textContent = '✨ 签运跃升！免费升级【' + prev.meta.name + '】↗';
+      el.txtFortune.textContent = '签运跃升！免费升级【' + prev.meta.name + '】↗';
     } else if (existing) {
-      el.btnDrawFortune.textContent = '🎋 查看今日【' + Cat.RARITY_META[existing.r].name + '】· 晒图接好运';
+      el.txtFortune.textContent = '查看今日【' + Cat.RARITY_META[existing.r].name + '】· 晒图接好运';
     } else {
-      el.btnDrawFortune.textContent = '🎋 摇今日好运签 · 当前: ' + prev.meta.name + (prev.streakBonus ? ' (7日+2阶!)' : '');
+      el.txtFortune.textContent = '摇今日好运签 · 当前: ' + prev.meta.name + (prev.streakBonus ? ' (7日+2阶!)' : '');
     }
 
     // 更新法宝抽屉文案
@@ -214,10 +229,10 @@
       if (cell) {
         if (cell.type === 'cloud') {
           cls += ' cell-cloud';
-          inner = '<span class="tile-name">☁️水逆<br>邻合驱散</span>';
+          inner = '<span class="fx-sprite fx-cloud" aria-hidden="true"></span><span class="tile-name" style="font-size:9px">邻合驱散</span>';
         } else if (cell.type === 'rock') {
           cls += ' cell-rock';
-          inner = '<span class="tile-name">🪨石块<br>邻合破除</span>';
+          inner = '<span class="fx-sprite fx-rock" aria-hidden="true"></span><span class="tile-name" style="font-size:9px">邻合破除</span>';
         } else {
           var t = Cat.getTileByLv(cell.lv);
           style = t.bg2
@@ -225,7 +240,7 @@
             : ('background:' + t.bg + ';color:' + t.fg + ';border:1px solid ' + t.border + ';');
           if (cell.lucky) cls += ' lucky-halo';
           inner = '<span class="tile-num">' + t.val + '</span>'
-            + (cell.lucky ? '<span class="tile-badge">✨</span>' : '')
+            + (cell.lucky ? '<span class="fx-halo" aria-hidden="true"></span>' : '')
             + '<span class="tile-name">' + t.name + '</span>';
         }
       }
@@ -324,7 +339,7 @@
       global.clearInterval(autoZenTimer);
       autoZenTimer = 0;
     }
-    el.btnAutoZen.textContent = '🔁禅敲:关';
+    if (el.txtAutoZen) el.txtAutoZen.textContent = '禅敲:关';
     el.btnAutoZen.classList.remove('active');
     Bridge.setKeepScreenOn(false);
   }
@@ -343,7 +358,7 @@
     var labels = ['', '舒缓', '专注', '减压'];
     var intervals = [0, 833, 500, 333];
     autoZenStartedAt = Date.now();
-    el.btnAutoZen.textContent = '🔁' + labels[autoZenLevel];
+    if (el.txtAutoZen) el.txtAutoZen.textContent = labels[autoZenLevel];
     el.btnAutoZen.classList.add('active');
     Bridge.setKeepScreenOn(true);
 
@@ -719,7 +734,9 @@
         var lv = state.shrine[i] || 0;
         var nextCost = lv < 3 ? it.costs[lv] : 0;
         var perkText = lv > 0 ? it.perkLabels[lv - 1] : ('Lv1: ' + it.perkLabels[0]);
-        bodyHtml += '<div class="list-item"><div class="list-info"><div class="list-title">' + it.name + ' · Lv.' + lv + '/3</div>'
+        var sPos = (it.grid[0] * 50) + '% ' + (it.grid[1] * 100) + '%';
+        bodyHtml += '<div class="list-item"><span class="sprite-thumb thumb-shrine" style="background-position:' + sPos + '"></span>'
+          + '<div class="list-info"><div class="list-title">' + it.name + ' · Lv.' + lv + '/3</div>'
           + '<div class="list-sub">' + perkText + '</div></div>'
           + (lv >= 3 ? '<button class="action-btn secondary" disabled type="button">已满阶</button>'
             : '<button class="action-btn" data-shrine="' + i + '" ' + (state.totalMerit < nextCost ? 'disabled' : '') + ' type="button">供奉 ' + nextCost + '</button>')
@@ -733,7 +750,9 @@
         var active = state.activeSkin === sk.id;
         var btnTxt = active ? '使用中' : (owned ? '换上' : (sk.cost > 0 ? ('供奉 ' + sk.cost) : '未解锁'));
         var disabled = active || (!owned && sk.cost <= 0) || (!owned && sk.cost > 0 && state.totalMerit < sk.cost);
-        bodyHtml += '<div class="list-item"><div class="list-info"><div class="list-title">' + sk.name + '</div>'
+        var skPos = (sk.grid[0] * 50) + '% ' + (sk.grid[1] * 100) + '%';
+        bodyHtml += '<div class="list-item"><span class="sprite-thumb thumb-muyu" style="background-position:' + skPos + '"></span>'
+          + '<div class="list-info"><div class="list-title">' + sk.name + '</div>'
           + '<div class="list-sub">' + sk.perkDesc + '<br>' + (owned ? '已拥有' : sk.unlockDesc) + '</div></div>'
           + '<button class="action-btn' + (active ? ' secondary' : '') + '" data-skin="' + sk.id + '" ' + (disabled ? 'disabled' : '') + ' type="button">' + btnTxt + '</button></div>';
       }
@@ -742,7 +761,9 @@
         var ml = Cat.MALLETS[m];
         var mOwned = state.unlockedMallets.indexOf(ml.id) !== -1;
         var mActive = state.activeMallet === ml.id;
-        bodyHtml += '<div class="list-item"><div class="list-info"><div class="list-title">' + ml.name + '</div>'
+        var mlPos = (ml.grid[0] * 100) + '% ' + (ml.grid[1] * 100) + '%';
+        bodyHtml += '<div class="list-item"><span class="sprite-thumb thumb-mallet" style="background-position:' + mlPos + '"></span>'
+          + '<div class="list-info"><div class="list-title">' + ml.name + '</div>'
           + '<div class="list-sub">' + ml.desc + '</div></div>'
           + '<button class="action-btn' + (mActive ? ' secondary' : '') + '" data-mallet="' + ml.id + '" ' + (mActive || (!mOwned && state.totalMerit < ml.cost) ? 'disabled' : '') + ' type="button">'
           + (mActive ? '使用中' : (mOwned ? '装备' : ('供奉 ' + ml.cost))) + '</button></div>';
@@ -1057,7 +1078,7 @@
     el.btnFocus.addEventListener('click', function () {
       zenFocus = !zenFocus;
       document.body.classList.toggle('zen-focus', zenFocus);
-      el.btnFocus.textContent = zenFocus ? '↩恢复棋盘' : '🧘专注';
+      if (el.txtFocus) el.txtFocus.textContent = zenFocus ? '恢复棋盘' : '专注';
       if (stagePainter) {
         stagePainter.setVisualState({ focusMode: zenFocus });
         global.setTimeout(function () { stagePainter.resize(); }, 50);
@@ -1257,7 +1278,7 @@
     bgProbe.onload = function () {
       if (bgProbe.naturalWidth > 0) document.body.classList.add('has-bg-altar');
     };
-    bgProbe.src = './assets/img/bg-altar.webp';
+    bgProbe.src = './assets/img/bg-altar.jpg';
 
     bindEvents();
     renderAll();
