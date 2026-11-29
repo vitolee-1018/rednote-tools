@@ -572,6 +572,36 @@
     ctx.font = '500 22px sans-serif';
     ctx.fillText(subInfo, W / 2, boxY + 84);
 
+    // 每日同题赛限定印章 (SOP 06)
+    if (opts.dailySealed) {
+      ctx.save();
+      ctx.translate(W - 156, boxY - 46);
+      ctx.rotate(-0.18);
+      ctx.fillStyle = 'rgba(181, 31, 41, 0.92)';
+      ctx.strokeStyle = '#FFE48A';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, 56, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 228, 138, 0.65)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 48, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#FFE9A3';
+      ctx.textAlign = 'center';
+      ctx.font = '700 18px "Songti SC", "STSong", serif';
+      ctx.fillText((record.d || '').slice(5).replace('-', '.'), 0, -10);
+      ctx.font = '700 19px "Songti SC", "STSong", serif';
+      ctx.fillText('同题金印', 0, 16);
+      if (opts.dailyStreak > 1) {
+        ctx.font = '600 13px sans-serif';
+        ctx.fillText('连打' + opts.dailyStreak + '天', 0, 34);
+      }
+      ctx.restore();
+    }
+
     // 底部品牌水印
     ctx.fillStyle = meta.fg;
     ctx.globalAlpha = 0.72;

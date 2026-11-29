@@ -146,7 +146,7 @@
     }
   ];
 
-  // 7 日循环祈福签到奖励
+  // 7 日循环祈福签到奖励（首轮 Day 7 送限定翡翠玉石皮肤，第 2 轮起自动替换为高价值消耗品）
   var CHECKIN_CYCLE = [
     { day: 1, merit: 50, label: '+50 功德', extra: null },
     { day: 2, merit: 80, label: '+80 功德 · 消业障×1', extra: { cleanseTicket: 1 } },
@@ -154,8 +154,53 @@
     { day: 4, merit: 120, label: '+120 功德 · 赐福券×2', extra: { blessTickets: 2 } },
     { day: 5, merit: 160, label: '+160 功德 · 点石成金×1', extra: { upgradeTickets: 1 } },
     { day: 6, merit: 200, label: '+200 功德 · 心流必爆券×1', extra: { flowGuarantee: 1 } },
-    { day: 7, merit: 388, label: '+388 功德 · 锦鲤签+2阶保底', extra: { koiGuarantee: true, unlockJade: true } }
+    { day: 7, merit: 388, label: '+388 功德 · 翡翠玉石皮肤 · 锦鲤+2阶', extra: { koiGuarantee: true, unlockJade: true } }
   ];
+
+  var CHECKIN_LOOP_DAY7 = {
+    day: 7,
+    merit: 260,
+    label: '+260 功德 · 点石成金×1 · 移形换影×1',
+    extra: { koiGuarantee: true, upgradeTickets: 1, swapTickets: 1 }
+  };
+
+  function getCheckinDayDef(round, day) {
+    var d = Math.max(1, Math.min(7, Number(day) || 1));
+    if (d === 7 && (Number(round) || 1) >= 2) return CHECKIN_LOOP_DAY7;
+    return CHECKIN_CYCLE[d - 1];
+  }
+
+  // 图鉴分类集齐里程碑（50% / 100%）
+  var COMPENDIUM_MILESTONES = [
+    { id: 'tiles_50', need: 6, label: '词条图鉴 50% 宝箱', rewardDesc: '+80 功德 · 赐福券×1', merit: 80, blessTickets: 1 },
+    { id: 'tiles_100', need: 12, label: '词条图鉴 100% 圆满宝箱', rewardDesc: '+300 功德 · 点石成金×2', merit: 300, upgradeTickets: 2 }
+  ];
+
+  // 极速赛 5 档宝箱阈值（用于结算临门一脚提示）
+  var RUSH_TIERS = [
+    { minScore: 0, reward: 35, name: '小吉木鱼盒' },
+    { minScore: 500, reward: 55, name: '中吉福运盒' },
+    { minScore: 1500, reward: 75, name: '大吉招财盒' },
+    { minScore: 3000, reward: 95, name: '上上鎏金盒' },
+    { minScore: 6000, reward: 115, name: '天选锦鲤盒' }
+  ];
+
+  function getRushTierInfo(score) {
+    var sc = Math.max(0, Number(score) || 0);
+    var idx = 0;
+    for (var i = 0; i < RUSH_TIERS.length; i += 1) {
+      if (sc >= RUSH_TIERS[i].minScore) idx = i;
+    }
+    var cur = RUSH_TIERS[idx];
+    var next = idx + 1 < RUSH_TIERS.length ? RUSH_TIERS[idx + 1] : null;
+    return {
+      tierIndex: idx,
+      name: cur.name,
+      reward: cur.reward,
+      nextName: next ? next.name : '',
+      nextDiff: next ? Math.max(0, next.minScore - sc) : 0
+    };
+  }
 
   // 每日早/午/晚「三时辰敲一敲」轻补给
   var MEAL_SLOTS = [
@@ -164,29 +209,29 @@
     { id: 'evening', name: '睡前安神香', startHour: 18, endHour: 24, merit: 40, cleanseTicket: 1, desc: '18:00–23:59 领 +40 功德 & 消业障×1' }
   ];
 
-  // 精确 20 项纯玩法成就 (总计 2,000 功德，不捆绑礼包码)
+  // 精确 20 项纯玩法成就 (总计 2,000 功德，含阶梯链 prevId 渐进解锁)
   var ACHIEVEMENTS = [
-    { id: 'tap_108', cat: '敲击修行', title: '初听木鱼声', desc: '累计敲击木鱼 108 次', metric: 'totalTaps', target: 108, merit: 30 },
-    { id: 'tap_1k', cat: '敲击修行', title: '禅敲千响', desc: '累计敲击木鱼 1,000 次', metric: 'totalTaps', target: 1000, merit: 60 },
-    { id: 'tap_5k', cat: '敲击修行', title: '万事不内耗', desc: '累计敲击木鱼 5,000 次', metric: 'totalTaps', target: 5000, merit: 120 },
-    { id: 'tap_10k', cat: '敲击修行', title: '电子敲木宗师', desc: '累计敲击木鱼 10,000 次', metric: 'totalTaps', target: 10000, merit: 200 },
+    { id: 'tap_108', cat: '敲击修行', chain: 'tap', title: '初听木鱼声', desc: '累计敲击木鱼 108 次', metric: 'totalTaps', target: 108, merit: 30 },
+    { id: 'tap_1k', cat: '敲击修行', chain: 'tap', prevId: 'tap_108', title: '禅敲千响', desc: '累计敲击木鱼 1,000 次', metric: 'totalTaps', target: 1000, merit: 60 },
+    { id: 'tap_5k', cat: '敲击修行', chain: 'tap', prevId: 'tap_1k', title: '万事不内耗', desc: '累计敲击木鱼 5,000 次', metric: 'totalTaps', target: 5000, merit: 120 },
+    { id: 'tap_10k', cat: '敲击修行', chain: 'tap', prevId: 'tap_5k', title: '电子敲木宗师', desc: '累计敲击木鱼 10,000 次', metric: 'totalTaps', target: 10000, merit: 200 },
 
-    { id: 'flow_1', cat: '心流连击', title: '心如止水', desc: '首次进入心流顿悟态', metric: 'flowCount', target: 1, merit: 30 },
-    { id: 'flow_15', cat: '心流连击', title: '顿悟常客', desc: '累计进入心流顿悟态 15 次', metric: 'flowCount', target: 15, merit: 80 },
+    { id: 'flow_1', cat: '心流连击', chain: 'flow', title: '心如止水', desc: '首次进入心流顿悟态', metric: 'flowCount', target: 1, merit: 30 },
+    { id: 'flow_15', cat: '心流连击', chain: 'flow', prevId: 'flow_1', title: '顿悟常客', desc: '累计进入心流顿悟态 15 次', metric: 'flowCount', target: 15, merit: 80 },
 
-    { id: 'lv_4', cat: '合成阶梯', title: '方案一遍过', desc: '合成出 Lv4「方案一遍过」', metric: 'maxUnlockedLv', target: 4, merit: 30 },
-    { id: 'lv_8', cat: '合成阶梯', title: '暴富预备役', desc: '合成出 Lv8「暴富自由」', metric: 'maxUnlockedLv', target: 8, merit: 80 },
-    { id: 'lv_10', cat: '合成阶梯', title: '紫气东来', desc: '合成出 Lv10「紫气东来」', metric: 'maxUnlockedLv', target: 10, merit: 130 },
-    { id: 'lv_11', cat: '合成阶梯', title: '天选锦鲤', desc: '合成出 Lv11「天选锦鲤(2048)」', metric: 'maxUnlockedLv', target: 11, merit: 220 },
-    { id: 'lv_12', cat: '合成阶梯', title: '功德大圆满', desc: '合成出隐藏 Lv12「功德圆满(4096)」', metric: 'maxUnlockedLv', target: 12, merit: 260 },
+    { id: 'lv_4', cat: '合成阶梯', chain: 'lv', title: '方案一遍过', desc: '合成出 Lv4「方案一遍过」', metric: 'maxUnlockedLv', target: 4, merit: 30 },
+    { id: 'lv_8', cat: '合成阶梯', chain: 'lv', prevId: 'lv_4', title: '暴富预备役', desc: '合成出 Lv8「暴富自由」', metric: 'maxUnlockedLv', target: 8, merit: 80 },
+    { id: 'lv_10', cat: '合成阶梯', chain: 'lv', prevId: 'lv_8', title: '紫气东来', desc: '合成出 Lv10「紫气东来」', metric: 'maxUnlockedLv', target: 10, merit: 130 },
+    { id: 'lv_11', cat: '合成阶梯', chain: 'lv', prevId: 'lv_10', title: '天选锦鲤', desc: '合成出 Lv11「天选锦鲤(2048)」', metric: 'maxUnlockedLv', target: 11, merit: 220 },
+    { id: 'lv_12', cat: '合成阶梯', chain: 'lv', prevId: 'lv_11', title: '功德大圆满', desc: '合成出隐藏 Lv12「功德圆满(4096)」', metric: 'maxUnlockedLv', target: 12, merit: 260 },
 
     { id: 'clean_10', cat: '破局技巧', title: '业障退散', desc: '累计使用「消业障」10 次', metric: 'cleanseCount', target: 10, merit: 60 },
     { id: 'cloud_10', cat: '破局技巧', title: '拨云见日', desc: '累计驱散「水逆乌云」10 次', metric: 'cloudCleared', target: 10, merit: 80 },
     { id: 'prop_10', cat: '破局技巧', title: '妙手生花', desc: '累计使用「移形换影」或「点石成金」10 次', metric: 'propUsed', target: 10, merit: 80 },
 
     { id: 'skin_4', cat: '长线收集', title: '百变木鱼', desc: '解锁 4 款木鱼皮肤', metric: 'skinCount', target: 4, merit: 80 },
-    { id: 'shrine_5', cat: '长线收集', title: '祈福初成', desc: '赛博祈福龛累计升级 5 阶', metric: 'shrineSum', target: 5, merit: 60 },
-    { id: 'shrine_15', cat: '长线收集', title: '满堂生辉', desc: '赛博祈福龛全部升满 15 阶', metric: 'shrineSum', target: 15, merit: 150 },
+    { id: 'shrine_5', cat: '长线收集', chain: 'shrine', title: '祈福初成', desc: '赛博祈福龛累计升级 5 阶', metric: 'shrineSum', target: 5, merit: 60 },
+    { id: 'shrine_15', cat: '长线收集', chain: 'shrine', prevId: 'shrine_5', title: '满堂生辉', desc: '赛博祈福龛全部升满 15 阶', metric: 'shrineSum', target: 15, merit: 150 },
     { id: 'sign_18', cat: '长线收集', title: '半壁签文', desc: '收集 18 条不同的今日运势签', metric: 'uniqueSigns', target: 18, merit: 90 },
     { id: 'streak_7', cat: '长线收集', title: '七日禅定', desc: '连续打卡签到达到 7 天', metric: 'maxStreakDays', target: 7, merit: 100 },
 
@@ -472,6 +517,11 @@
     MALLETS: MALLETS,
     SHRINE_ITEMS: SHRINE_ITEMS,
     CHECKIN_CYCLE: CHECKIN_CYCLE,
+    CHECKIN_LOOP_DAY7: CHECKIN_LOOP_DAY7,
+    getCheckinDayDef: getCheckinDayDef,
+    COMPENDIUM_MILESTONES: COMPENDIUM_MILESTONES,
+    RUSH_TIERS: RUSH_TIERS,
+    getRushTierInfo: getRushTierInfo,
     MEAL_SLOTS: MEAL_SLOTS,
     ACHIEVEMENTS: ACHIEVEMENTS,
     TITLES: TITLES,

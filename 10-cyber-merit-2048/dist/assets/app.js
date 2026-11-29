@@ -25,8 +25,10 @@
   var hallTab = 'shrine'; // 'shrine' | 'wardrobe' | 'ach'
   var rankBoard = 1;
   var rankPeriod = 'day';
+  var rankReqSeq = 0;
   var lastPosterDataUrl = '';
   var lastFortuneResult = null;
+  var followGuideShownThisSession = false;
 
   var saveQueue = Promise.resolve();
   var saveDebounceTimer = 0;
@@ -80,6 +82,11 @@
     modalTitle: document.getElementById('modal-title'),
     modalBody: document.getElementById('modal-body'),
     btnModalClose: document.getElementById('btn-modal-close'),
+    followGuide: document.getElementById('follow-guide'),
+    followGuideTitle: document.getElementById('follow-guide-title'),
+    followGuideDesc: document.getElementById('follow-guide-desc'),
+    btnFollowOk: document.getElementById('btn-follow-ok'),
+    btnFollowMute: document.getElementById('btn-follow-mute'),
     toast: document.getElementById('toast')
   };
 
@@ -291,20 +298,38 @@
 
   function maybeSubmitMeritRank(force) {
     var now = Date.now();
-    if (!force && (state.todayMerit - lastMeritRankSubmitted < 30 || now - lastMeritRankSubmitAt < 45000)) return;
+    var sc = Eng.clampRankScore(1, state.todayMerit);
+    if (sc <= 0) return;
+    if (!force && (sc - lastMeritRankSubmitted < 30 || now - lastMeritRankSubmitAt < 45000)) return;
     lastMeritRankSubmitAt = now;
-    lastMeritRankSubmitted = state.todayMerit;
-    Bridge.submitScore(1, state.todayMerit);
+    lastMeritRankSubmitted = sc;
+    Bridge.submitScore(1, sc);
   }
 
   function maybeSubmitClassicRank(force) {
     var now = Date.now();
-    var sc = state.classic.score;
+    var sc = Eng.clampRankScore(3, state.classic.score);
     if (sc < 140 || sc <= lastClassicRankSubmitted) return;
     if (!force && (now - lastClassicRankSubmitAt < 30000)) return;
     lastClassicRankSubmitAt = now;
     lastClassicRankSubmitted = sc;
     Bridge.submitScore(3, sc);
+  }
+
+  function maybeShowFollowGuide(titleText, descText) {
+    if (followGuideShownThisSession || state.followGuideMuted || !el.followGuide) return;
+    followGuideShownThisSession = true;
+    if (titleText && el.followGuideTitle) el.followGuideTitle.textContent = titleText;
+    if (descText && el.followGuideDesc) el.followGuideDesc.textContent = descText;
+    el.followGuide.classList.add('visible');
+  }
+
+  function hideFollowGuide(muteForever) {
+    if (el.followGuide) el.followGuide.classList.remove('visible');
+    if (muteForever) {
+      state.followGuideMuted = true;
+      scheduleSave(true);
+    }
   }
 
   function checkRetentionTrigger() {
@@ -411,7 +436,9 @@
       if (tick.ended) {
         stopRushLoop();
         Audio.playRewardDing();
-        showToast('极速赛结束！得分 ' + tick.score + '，领 +' + tick.rewardMerit + ' 功德宝箱');
+        var ti = Cat.getRushTierInfo(tick.score);
+        var diffTxt = ti.nextDiff > 0 ? (' · 距「' + ti.nextName + '」还差 ' + ti.nextDiff + ' 分') : ' · 已登顶最高宝箱档！';
+        showToast('极速赛结束！' + tick.score + '分 领+' + tick.rewardMerit + '功德' + diffTxt);
         renderAll();
         scheduleSave(true);
       }
@@ -446,7 +473,10 @@
       if (res.cloudsCleared > 0) showToast('☁️ 驱散水逆乌云！+25 功德 + 5秒心流');
       if (res.firstUnlocks.length > 0) {
         var u = res.firstUnlocks[res.firstUnlocks.length - 1];
-        showToast('🎊 首次解锁「' + Cat.getTileByLv(u.lv).name + '」+' + u.bonusMerit + '功德');
+        showToast('发现新词条「' + Cat.getTileByLv(u.lv).name + '」+' + u.bonusMerit + '功德');
+        if (u.lv >= 6) {
+          maybeShowFollowGuide('恭喜合出高阶词条！', '点右上角「··· → 关注作者」，去个人简介领全套粉丝礼包码，第一时间收新皮肤通知~');
+        }
       }
       maybeSubmitClassicRank(res.gameOver);
       renderAll();
@@ -463,8 +493,8 @@
       if (dRes.clearedRocks > 0) showToast('🪨 破除水逆石块！+100 分');
       if (dRes.ended) {
         Audio.playRewardDing();
-        Bridge.submitScore(2, state.daily.bestTodayScore);
-        showToast('📅 同题赛完成！' + dRes.score + ' 分' + (dRes.firstReward ? (' · 首通 +' + dRes.firstReward + ' 功德') : ''));
+        Bridge.submitScore(2, Eng.clampRankScore(2, state.daily.bestTodayScore));
+        showToast('同题赛完成！' + dRes.score + ' 分' + (dRes.firstReward ? (' · 首通+' + dRes.firstReward + '功德 · 已盖今日同题金印') : ''));
       }
       renderAll();
       scheduleSave(dRes.ended);
@@ -484,7 +514,9 @@
       if (rRes.ended) {
         stopRushLoop();
         Audio.playRewardDing();
-        showToast('⏱ 极速赛结束！领 +' + rRes.rewardMerit + ' 功德');
+        var rti = Cat.getRushTierInfo(state.rush.score);
+        var rDiff = rti.nextDiff > 0 ? (' · 距「' + rti.nextName + '」差 ' + rti.nextDiff + ' 分') : ' · 已登顶最高档！';
+        showToast('极速赛结束！领 +' + rRes.rewardMerit + ' 功德' + rDiff);
       }
       renderAll();
       scheduleSave(rRes.ended);
@@ -598,26 +630,60 @@
     el.modalBackdrop.classList.remove('visible');
   }
 
-  // 1. 每日双轨签到弹窗
+  // 1. 每日双轨签到弹窗（首轮/循环隔离 + 四态区分 + Day 7 高亮 + 分享双倍 + 分享免费补签）
   function openCheckinModal() {
     openModal('checkin', '每日祈福签到');
-    var meals = Eng.getMealStatus(state, Date.now());
-    var canMakeup = Eng.canMakeupCheckin(state, Date.now());
-    var html = '<div class="list-item"><div class="list-info"><div class="list-title">连续禅敲打卡：第 ' + state.checkin.streakDays + ' 天</div>'
-      + '<div class="list-sub">满 7 天触发今日签运 +2 阶锦鲤保底 · 本月剩余补签 ' + state.checkin.makeupLeft + ' 次（补签卡 ' + state.checkin.makeupCard + '）</div></div>'
-      + (canMakeup ? '<button class="action-btn secondary" id="btn-do-makeup" type="button">补签恢复</button>' : '')
-      + '</div>';
+    var now = Date.now();
+    var meals = Eng.getMealStatus(state, now);
+    var canMakeup = Eng.canMakeupCheckin(state, now);
+    var canShareRepair = Eng.canRepairStreakByShare(state, now);
+    var canDouble = state.checkin.cycleClaimedToday && state.checkin.lastDoubleDate !== state.todayDate;
+    var displayRound = (state.checkin.cycleDay >= 7 && !state.checkin.cycleClaimedToday)
+      ? ((state.checkin.round || 1) + 1)
+      : (state.checkin.round || 1);
+    var effectiveClaimed = (state.checkin.cycleDay >= 7 && !state.checkin.cycleClaimedToday) ? 0 : state.checkin.cycleDay;
+    var nextDay = (effectiveClaimed % 7) + 1;
 
-    html += '<div style="margin:8px 0 6px;font-weight:700;color:var(--accent-gold)">7 日循环祈福礼</div>';
-    var nextDay = (state.checkin.cycleDay % 7) + 1;
-    for (var i = 0; i < Cat.CHECKIN_CYCLE.length; i += 1) {
-      var d = Cat.CHECKIN_CYCLE[i];
-      var done = d.day <= state.checkin.cycleDay && !(state.checkin.cycleDay === 7 && !state.checkin.cycleClaimedToday);
-      var isToday = !state.checkin.cycleClaimedToday && d.day === nextDay;
-      html += '<div class="list-item"><div class="list-info"><div class="list-title">第 ' + d.day + ' 天</div>'
+    var repairBtns = '';
+    if (canShareRepair) {
+      repairBtns += '<button class="action-btn" id="btn-share-repair" type="button">分享免费补签</button>';
+    } else if (canMakeup) {
+      repairBtns += '<button class="action-btn secondary" id="btn-do-makeup" type="button">功德补签</button>';
+    }
+
+    var html = '<div class="list-item"><div class="list-info"><div class="list-title">连续禅敲打卡：第 ' + state.checkin.streakDays + ' 天</div>'
+      + '<div class="list-sub">满 7 天触发今日签运 +2 阶锦鲤保底 · 断签绝不清零 7 日累计进度</div></div>'
+      + repairBtns + '</div>';
+
+    if (canDouble) {
+      var dblAmt = Math.max(50, state.checkin.lastClaimMerit || 50);
+      html += '<div class="list-item checkin-today"><div class="list-info"><div class="list-title">今日签到双倍福利</div>'
+        + '<div class="list-sub">分享给好友立即再领 +' + dblAmt + ' 功德（每日限 1 次）</div></div>'
+        + '<button class="action-btn" id="btn-checkin-double" type="button">分享双倍领</button></div>';
+    }
+
+    html += '<div style="margin:8px 0 6px;font-weight:700;color:var(--accent-gold)">第 ' + displayRound + ' 轮 · 7 日祈福礼'
+      + (displayRound === 1 ? '（首轮 Day 7 送翡翠皮肤）' : '（常规循环轮）') + '</div>';
+
+    for (var day = 1; day <= 7; day += 1) {
+      var d = Cat.getCheckinDayDef(displayRound, day);
+      var done = day <= effectiveClaimed;
+      var isToday = !state.checkin.cycleClaimedToday && day === nextDay;
+      var isTomorrow = (state.checkin.cycleClaimedToday && day === ((effectiveClaimed % 7) + 1) && effectiveClaimed < 7)
+        || (!state.checkin.cycleClaimedToday && day === nextDay + 1);
+      var itemCls = 'list-item';
+      if (done) itemCls += ' checkin-done';
+      else if (isToday) itemCls += ' checkin-today';
+      else if (day === 7) itemCls += ' checkin-day7';
+
+      var badgeHtml = '';
+      if (isTomorrow) badgeHtml = '<span class="checkin-tag">明日可领</span>';
+      else if (day === 7 && !done) badgeHtml = '<span class="checkin-tag">终极大奖</span>';
+
+      html += '<div class="' + itemCls + '"><div class="list-info"><div class="list-title">第 ' + day + ' 天' + badgeHtml + '</div>'
         + '<div class="list-sub">' + d.label + '</div></div>'
         + (isToday ? '<button class="action-btn" id="btn-claim-cycle" type="button">领取今日</button>'
-          : '<button class="action-btn secondary" disabled type="button">' + (done ? '已领' : '待解锁') + '</button>')
+          : '<button class="action-btn secondary" disabled type="button">' + (done ? '已领 ✓' : (isTomorrow ? '明日可领' : '待解锁')) + '</button>')
         + '</div>';
     }
 
@@ -627,7 +693,7 @@
       html += '<div class="list-item"><div class="list-info"><div class="list-title">' + ml.name + '</div>'
         + '<div class="list-sub">' + ml.desc + '</div></div>'
         + '<button class="action-btn' + (ml.canClaim ? '' : ' secondary') + '" data-meal="' + ml.id + '" ' + (ml.canClaim ? '' : 'disabled') + ' type="button">'
-        + (ml.claimed ? '已领' : (ml.canClaim ? '立即领' : '未到点')) + '</button></div>';
+        + (ml.claimed ? '已领 ✓' : (ml.canClaim ? '立即领' : '未到点')) + '</button></div>';
     }
 
     html += '<div class="follow-banner">粉丝专属福利：去作者小红书个人主页点「关注」查看个人简介获取专属礼包码，回顶栏礼盒图标一次领全套好礼！</div>';
@@ -637,15 +703,52 @@
     if (btnClaim) {
       btnClaim.addEventListener('click', function () {
         var r = Eng.claimDailyCheckin(state, Date.now());
-        if (r.ok) {
-          Audio.playRewardDing();
-          Audio.vibrate('medium', Bridge);
-          Bridge.submitScore(4, state.checkin.streakDays);
-          showToast('✅ 签到成功！' + r.label);
-          renderAll();
-          scheduleSave(true);
-          openCheckinModal();
+        if (!r.ok) {
+          showToast(r.reason === 'clock_rollback' ? '请校准系统时间后再试' : '今日已签到');
+          return;
         }
+        Audio.playRewardDing();
+        Audio.vibrate('medium', Bridge);
+        Bridge.submitScore(4, Eng.clampRankScore(4, state.checkin.streakDays));
+        showToast('签到成功！' + r.label);
+        renderAll();
+        scheduleSave(true);
+        openCheckinModal();
+      });
+    }
+
+    var btnDouble = document.getElementById('btn-checkin-double');
+    if (btnDouble) {
+      btnDouble.addEventListener('click', function () {
+        Bridge.shareMiniToolCard().catch(function () {});
+        var r = Eng.claimCheckinDouble(state, Date.now());
+        if (!r.ok) {
+          showToast(r.reason === 'clock_rollback' ? '请校准系统时间后再试' : '今日双倍已领取');
+          return;
+        }
+        Audio.playRewardDing();
+        Audio.vibrate('medium', Bridge);
+        showToast('分享双倍到账！再领 +' + r.merit + ' 功德');
+        renderAll();
+        scheduleSave(true);
+        openCheckinModal();
+      });
+    }
+
+    var btnShareRepair = document.getElementById('btn-share-repair');
+    if (btnShareRepair) {
+      btnShareRepair.addEventListener('click', function () {
+        Bridge.shareMiniToolCard().catch(function () {});
+        var r = Eng.repairStreakByShare(state, Date.now());
+        if (!r.ok) {
+          showToast(r.reason === 'clock_rollback' ? '请校准系统时间后再试' : '暂不可免费补签');
+          return;
+        }
+        Audio.playRewardDing();
+        showToast('分享补签成功！连续打卡恢复至第 ' + r.streakDays + ' 天');
+        renderAll();
+        scheduleSave(true);
+        openCheckinModal();
       });
     }
 
@@ -654,11 +757,11 @@
       btnMakeup.addEventListener('click', function () {
         var r = Eng.makeupCheckin(state, Date.now());
         if (!r.ok) {
-          showToast(r.reason === 'no_merit' ? '功德不足（补签需 120 功德）' : '暂不可补签');
+          showToast(r.reason === 'clock_rollback' ? '请校准系统时间后再试' : (r.reason === 'no_merit' ? '功德不足（补签需 120 功德）' : '暂不可补签'));
           return;
         }
         Audio.playRewardDing();
-        showToast('✨ 补签成功！连续打卡恢复至第 ' + r.streakDays + ' 天');
+        showToast('补签成功！连续打卡恢复至第 ' + r.streakDays + ' 天');
         renderAll();
         scheduleSave(true);
         openCheckinModal();
@@ -670,13 +773,15 @@
       mealBtns[k].addEventListener('click', function (ev) {
         var sid = ev.currentTarget.getAttribute('data-meal');
         var r = Eng.claimMealSlot(state, sid, Date.now());
-        if (r.ok) {
-          Audio.playRewardDing();
-          showToast('🍵 领取成功！+' + r.merit + ' 功德');
-          renderAll();
-          scheduleSave(true);
-          openCheckinModal();
+        if (!r.ok) {
+          if (r.reason === 'clock_rollback') showToast('请校准系统时间后再试');
+          return;
         }
+        Audio.playRewardDing();
+        showToast('领取成功！+' + r.merit + ' 功德');
+        renderAll();
+        scheduleSave(true);
+        openCheckinModal();
       });
     }
   }
@@ -780,24 +885,44 @@
       }
     } else if (hallTab === 'ach') {
       bodyHtml += '<div class="list-item"><div class="list-info"><div class="list-title">当前境界：' + Eng.getCurrentTitle(state) + '</div>'
-        + '<div class="list-sub">已完成成就 ' + state.achClaimed.length + '/20 · 达成自动晋升境界称号</div></div></div>';
-      var achs = Eng.getAchievementsProgress(state);
+        + '<div class="list-sub">已完成成就 ' + state.achClaimed.length + '/20 · 阶梯成就领奖后自动解锁下一档</div></div></div>';
+      var achs = Eng.getVisibleAchievements(state);
       for (var a = 0; a < achs.length; a += 1) {
         var ac = achs[a];
         bodyHtml += '<div class="list-item"><div class="list-info"><div class="list-title">[' + ac.cat + '] ' + ac.title + '</div>'
           + '<div class="list-sub">' + ac.desc + '（' + ac.cur + '/' + ac.target + '） · +' + ac.merit + ' 功德</div></div>'
           + '<button class="action-btn' + (ac.ready ? '' : ' secondary') + '" data-ach="' + ac.id + '" ' + (ac.ready ? '' : 'disabled') + ' type="button">'
-          + (ac.claimed ? '已领' : (ac.ready ? '领取' : '进行中')) + '</button></div>';
+          + (ac.claimed ? '已领 ✓' : (ac.ready ? '领取' : '进行中')) + '</button></div>';
       }
+      bodyHtml += '<div class="follow-banner">下期上新预告：更多国潮限定木鱼皮肤与节气签持续研发中，点右上角「··· → 关注作者」第一时间收上新通知~</div>';
     } else {
-      bodyHtml += '<div style="font-weight:700;margin-bottom:6px;color:var(--accent-gold)">12 阶好运词条图鉴（' + state.unlockedLvs.length + '/12）</div>'
-        + '<div style="display:flex;flex-wrap:wrap;margin:0 -3px 10px">';
+      var newSnap = (state.newLvs || []).slice();
+      if (newSnap.length > 0) {
+        Eng.clearCompendiumNew(state);
+        renderHud();
+        scheduleSave(false);
+      }
+      var pct = Math.round((state.unlockedLvs.length / 12) * 100);
+      bodyHtml += '<div style="font-weight:700;margin-bottom:4px;color:var(--accent-gold)">12 阶好运词条图鉴（' + state.unlockedLvs.length + '/12 · ' + pct + '%）</div>'
+        + '<div class="comp-progress-wrap"><div class="comp-progress-fill" style="width:' + pct + '%"></div></div>';
+
+      var compMs = Eng.getCompendiumMilestonesStatus(state);
+      for (var cm = 0; cm < compMs.length; cm += 1) {
+        var cmi = compMs[cm];
+        bodyHtml += '<div class="list-item"><div class="list-info"><div class="list-title">' + cmi.label + '（' + cmi.cur + '/' + cmi.need + '）</div>'
+          + '<div class="list-sub">' + cmi.rewardDesc + '</div></div>'
+          + '<button class="action-btn' + (cmi.ready ? '' : ' secondary') + '" data-comp-ms="' + cmi.id + '" ' + (cmi.ready ? '' : 'disabled') + ' type="button">'
+          + (cmi.claimed ? '已领 ✓' : (cmi.ready ? '开宝箱' : '集齐解锁')) + '</button></div>';
+      }
+
+      bodyHtml += '<div style="display:flex;flex-wrap:wrap;margin:6px -3px 10px">';
       for (var ti2 = 0; ti2 < Cat.TILES.length; ti2 += 1) {
         var td = Cat.TILES[ti2];
         var gotLv = state.unlockedLvs.indexOf(td.lv) !== -1;
+        var isNewLv = newSnap.indexOf(td.lv) !== -1;
         bodyHtml += '<div style="width:33.33%;padding:3px"><div style="border-radius:8px;padding:7px 4px;text-align:center;font-size:11px;font-weight:700;'
           + (gotLv ? ('background:' + td.bg + ';color:' + td.fg + ';border:1px solid ' + td.border) : 'background:rgba(255,255,255,0.05);color:var(--text-muted);border:1px dashed rgba(229,185,98,0.2)')
-          + '">' + (gotLv ? (td.val + '<br>' + td.name) : ('Lv' + td.lv + '<br>未解锁')) + '</div></div>';
+          + '">' + (gotLv ? (td.val + (isNewLv ? '<span class="new-tag">NEW</span>' : '') + '<br>' + td.name) : ('Lv' + td.lv + '<br>合成解锁')) + '</div></div>';
       }
       bodyHtml += '</div><div style="font-weight:700;margin-bottom:6px;color:var(--accent-gold)">我的运势签册（已收 ' + state.fortunes.length + ' 张）</div>';
       if (state.fortunes.length === 0) {
@@ -812,6 +937,7 @@
             + '<button class="action-btn secondary" data-view-fortune="' + fi + '" type="button">重晒海报</button></div>';
         }
       }
+      bodyHtml += '<div class="follow-banner">下期上新预告：新节气限定签与隐藏锦鲤皮肤筹备中，点右上角「··· → 关注作者」不错过更新！</div>';
     }
 
     el.modalBody.innerHTML = tabsHtml + bodyHtml;
@@ -831,10 +957,11 @@
         if (r.ok) {
           Audio.playRewardDing();
           Audio.vibrate('heavy', Bridge);
-          showToast('⛩️ 供奉成功！升至 Lv.' + r.newLv);
+          showToast('供奉成功！升至 Lv.' + r.newLv);
           renderAll();
           scheduleSave(true);
           openHallModal('shrine');
+          maybeShowFollowGuide('祈福龛香火更旺啦！', '点右上角「··· → 关注作者」，去个人简介领粉丝礼包码加速点亮满堂摆件~');
         }
       });
     }
@@ -887,6 +1014,22 @@
       });
     }
 
+    var compBtns = el.modalBody.querySelectorAll('[data-comp-ms]');
+    for (var cbi = 0; cbi < compBtns.length; cbi += 1) {
+      compBtns[cbi].addEventListener('click', function (ev) {
+        var mid = ev.currentTarget.getAttribute('data-comp-ms');
+        var r = Eng.claimCompendiumMilestone(state, mid);
+        if (r.ok) {
+          Audio.playKoiFanfare();
+          Audio.vibrate('heavy', Bridge);
+          showToast('图鉴宝箱已开！' + r.rewardDesc);
+          renderAll();
+          scheduleSave(true);
+          openHallModal('album');
+        }
+      });
+    }
+
     var vfBtns = el.modalBody.querySelectorAll('[data-view-fortune]');
     for (var vi = 0; vi < vfBtns.length; vi += 1) {
       vfBtns[vi].addEventListener('click', function (ev) {
@@ -923,7 +1066,10 @@
       });
     }
 
+    rankReqSeq += 1;
+    var mySeq = rankReqSeq;
     Bridge.fetchLeaderboard(rankBoard, rankPeriod, false).then(function (res) {
+      if (mySeq !== rankReqSeq || currentModal !== 'rank') return;
       var box = document.getElementById('rank-list-box');
       if (!box) return;
       if (!res.ok) {
@@ -957,7 +1103,9 @@
       shrineSum: Eng.getShrineSum(state),
       hasGoldFrame: (state.shrine[4] || 0) >= 1,
       hasFanBadge: state.hasFanBadge,
-      dailyScore: state.daily.bestTodayScore
+      dailyScore: state.daily.bestTodayScore,
+      dailySealed: state.stats.dailySealedDate === record.d,
+      dailyStreak: state.stats.dailyStreak || 0
     });
 
     openModal('fortune', '好运日签 · ' + meta.name);
@@ -1045,7 +1193,7 @@
     }
 
     if (res.firstCheckinToday) {
-      Bridge.submitScore(4, state.checkin.streakDays);
+      Bridge.submitScore(4, Eng.clampRankScore(4, state.checkin.streakDays));
     }
     maybeSubmitMeritRank(true);
     checkRetentionTrigger();
@@ -1053,6 +1201,9 @@
     scheduleSave(true);
 
     showPosterModalForRecord(res.record, res.fortune, res.meta);
+    if (res.meta.code === 'SUPER' || res.meta.code === 'KOI_SSR') {
+      maybeShowFollowGuide('欧气爆棚摇出' + res.meta.name + '！', '点右上角「··· → 关注作者」，去个人简介领粉丝礼包码接满全套好运~');
+    }
   }
 
   // =========================================================
@@ -1178,6 +1329,12 @@
     el.modalBackdrop.addEventListener('click', function (e) {
       if (e.target === el.modalBackdrop) closeModal();
     });
+    if (el.btnFollowOk) {
+      el.btnFollowOk.addEventListener('click', function () { hideFollowGuide(false); });
+    }
+    if (el.btnFollowMute) {
+      el.btnFollowMute.addEventListener('click', function () { hideFollowGuide(true); });
+    }
 
     // 三模式切换
     var modeBtns = document.querySelectorAll('.mode-tab');
@@ -1368,13 +1525,14 @@
       scheduleSave(true);
     }
 
-    // 排行榜不可用时自动隐藏入口
+    // 排行榜不可用时自动隐藏入口（本地 localhost 调试保留以便查看本地纪录）
     Bridge.onRankAvailabilityChange(function (ok) {
       if (!ok && el.btnRank) el.btnRank.style.display = 'none';
     });
     var canRank = await Bridge.canUseLeaderboard();
-    if (!canRank && el.btnRank) {
-      // 本地浏览器调试保留入口以便查看本地纪录；真机 1005 回调会隐藏
+    var isLocalPreview = global.location && (global.location.hostname === '127.0.0.1' || global.location.hostname === 'localhost');
+    if (!canRank && !isLocalPreview && el.btnRank) {
+      el.btnRank.style.display = 'none';
     }
   }
 

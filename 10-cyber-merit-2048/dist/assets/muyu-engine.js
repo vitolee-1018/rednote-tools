@@ -41,6 +41,26 @@
 
   var GIFT_MAX_FAILS = 5;
   var GIFT_LOCK_MS = 30000;
+  var CLOCK_ROLLBACK_TOLERANCE_MS = 3600000;
+  var MAX_THEORETICAL_SCORES = {
+    1: 50000,   // 今日功德上限
+    2: 80000,   // 今日同题赛上限
+    3: 500000,  // 2048 巅峰上限
+    4: 3650     // 连签天数上限
+  };
+
+  function isClockRolledBack(state, nowMs) {
+    var now = typeof nowMs === 'number' ? nowMs : Date.now();
+    var last = (state && typeof state.updatedAt === 'number') ? state.updatedAt : 0;
+    return last > 0 && now < (last - CLOCK_ROLLBACK_TOLERANCE_MS);
+  }
+
+  function clampRankScore(board, score) {
+    var cap = MAX_THEORETICAL_SCORES[board] || 999999;
+    var n = Math.round(Number(score) || 0);
+    if (n <= 0) return 0;
+    return Math.min(cap, n);
+  }
 
   function cat() {
     return global.CyberMuyuCatalog;
@@ -237,18 +257,24 @@
       bestRushScore: 0,
       maxUnlockedLv: 1,
       unlockedLvs: [1],
+      newLvs: [],
+      claimedMilestones: [],
       unlockedSkins: ['rosewood'],
       activeSkin: 'rosewood',
       unlockedMallets: [],
       activeMallet: 'default',
       shrine: [0, 0, 0, 0, 0],
       checkin: {
+        round: 1,
         streakDays: 0,
         maxStreakDays: 0,
         lastCheckinDate: '',
         checkedInToday: false,
         cycleDay: 0,       // 已领到的 1..7 天序号
         cycleClaimedToday: false,
+        lastDoubleDate: '',
+        lastClaimMerit: 0,
+        repairedInRound: false,
         makeupMonth: month,
         makeupLeft: MAKEUP_MONTHLY_MAX,
         makeupCard: 0,
@@ -269,11 +295,15 @@
         cleanseCount: 0,
         cloudCleared: 0,
         propUsed: 0,
-        dailyPlayed: 0
+        dailyPlayed: 0,
+        dailyStreak: 0,
+        lastDailyDate: '',
+        dailySealedDate: ''
       },
       achClaimed: [],
       redeemedGifts: [],
       hasFanBadge: false,
+      followGuideMuted: false,
       giftFailCount: 0,
       giftLockUntil: 0,
       claimedSolarTerms: [],
@@ -404,6 +434,7 @@
     if (state.unlockedLvs.indexOf(lv) === -1) {
       state.unlockedLvs.push(lv);
       state.unlockedLvs.sort(function (a, b) { return a - b; });
+      if (state.newLvs.indexOf(lv) === -1) state.newLvs.push(lv);
       newlyUnlocked = true;
       var tile = cat().getTileByLv(lv);
       bonusMerit = tile.firstMerit || 0;
@@ -983,8 +1014,18 @@
       d.rewardedToday = true;
       firstReward = DAILY_FIRST_REWARD_MERIT;
       addMerit(state, firstReward, true);
+      var prevDailyDay = cat().getPrevDateKey(state.todayDate);
+      if (state.stats.lastDailyDate !== state.todayDate) {
+        if (state.stats.lastDailyDate === prevDailyDay) {
+          state.stats.dailyStreak = (state.stats.dailyStreak || 0) + 1;
+        } else {
+          state.stats.dailyStreak = 1;
+        }
+        state.stats.lastDailyDate = state.todayDate;
+      }
+      state.stats.dailySealedDate = state.todayDate;
     }
-    return { ended: true, score: d.score, firstReward: firstReward };
+    return { ended: true, score: d.score, firstReward: firstReward, dailyStreak: state.stats.dailyStreak || 0 };
   }
 
   function slideDaily(state, dir, nowMs) {
@@ -1225,18 +1266,25 @@
   }
 
   // =========================================================
-  // 7. 统一双轨签到（7日循环 + 补签 + 三时辰轻补给）
+  // 7. 统一双轨签到（首轮/循环7日 + 分享双倍 + 分享免费补签/功德补签 + 三时辰轻补给）
   // =========================================================
   function claimDailyCheckin(state, nowMs) {
+    if (isClockRolledBack(state, nowMs)) return { ok: false, reason: 'clock_rollback' };
     syncDayRollover(state, nowMs);
     if (state.checkin.cycleClaimedToday) return { ok: false, reason: 'already_claimed' };
 
     var chk = markDailyCheckinInternal(state);
-    var nextDay = (state.checkin.cycleDay % 7) + 1;
-    var def = cat().CHECKIN_CYCLE[nextDay - 1];
+    if (state.checkin.cycleDay >= 7) {
+      state.checkin.round = (state.checkin.round || 1) + 1;
+      state.checkin.cycleDay = 0;
+      state.checkin.repairedInRound = false;
+    }
+    var nextDay = state.checkin.cycleDay + 1;
+    var def = cat().getCheckinDayDef(state.checkin.round || 1, nextDay);
 
     state.checkin.cycleDay = nextDay;
     state.checkin.cycleClaimedToday = true;
+    state.checkin.lastClaimMerit = def.merit;
     addMerit(state, def.merit, true);
 
     var extra = def.extra || {};
@@ -1249,6 +1297,7 @@
 
     return {
       ok: true,
+      round: state.checkin.round || 1,
       cycleDay: nextDay,
       merit: def.merit,
       label: def.label,
@@ -1257,17 +1306,53 @@
     };
   }
 
-  function canMakeupCheckin(state, nowMs) {
+  function claimCheckinDouble(state, nowMs) {
+    if (isClockRolledBack(state, nowMs)) return { ok: false, reason: 'clock_rollback' };
+    syncDayRollover(state, nowMs);
+    if (!state.checkin.cycleClaimedToday) return { ok: false, reason: 'not_claimed_today' };
+    if (state.checkin.lastDoubleDate === state.todayDate) return { ok: false, reason: 'already_doubled' };
+    var bonus = Math.max(50, state.checkin.lastClaimMerit || 50);
+    state.checkin.lastDoubleDate = state.todayDate;
+    addMerit(state, bonus, true);
+    return { ok: true, merit: bonus };
+  }
+
+  function isStreakBrokenYesterday(state, nowMs) {
     syncDayRollover(state, nowMs);
     var prev = cat().getPrevDateKey(state.todayDate);
-    // 当昨日未打卡，且今天还没打或昨天刚断签（lastCheckinDate === 前天）时允许补签恢复连续天数
     var prev2 = cat().getPrevDateKey(prev);
-    var brokenYesterday = state.checkin.lastCheckinDate === prev2 && !state.checkin.checkedInToday;
+    return state.checkin.lastCheckinDate === prev2 && !state.checkin.checkedInToday;
+  }
+
+  function canRepairStreakByShare(state, nowMs) {
+    if (isClockRolledBack(state, nowMs)) return false;
+    return isStreakBrokenYesterday(state, nowMs) && !state.checkin.repairedInRound;
+  }
+
+  function repairStreakByShare(state, nowMs) {
+    if (isClockRolledBack(state, nowMs)) return { ok: false, reason: 'clock_rollback' };
+    syncDayRollover(state, nowMs);
+    if (!isStreakBrokenYesterday(state, nowMs)) return { ok: false, reason: 'not_eligible' };
+    if (state.checkin.repairedInRound) return { ok: false, reason: 'already_repaired_in_round' };
+    var prev = cat().getPrevDateKey(state.todayDate);
+    state.checkin.repairedInRound = true;
+    state.checkin.lastCheckinDate = prev;
+    state.checkin.streakDays += 1;
+    if (state.checkin.streakDays > state.checkin.maxStreakDays) {
+      state.checkin.maxStreakDays = state.checkin.streakDays;
+    }
+    return { ok: true, streakDays: state.checkin.streakDays };
+  }
+
+  function canMakeupCheckin(state, nowMs) {
+    if (isClockRolledBack(state, nowMs)) return false;
+    var brokenYesterday = isStreakBrokenYesterday(state, nowMs);
     var hasQuota = state.checkin.makeupLeft > 0 || state.checkin.makeupCard > 0;
     return brokenYesterday && hasQuota;
   }
 
   function makeupCheckin(state, nowMs) {
+    if (isClockRolledBack(state, nowMs)) return { ok: false, reason: 'clock_rollback' };
     syncDayRollover(state, nowMs);
     if (!canMakeupCheckin(state, nowMs)) return { ok: false, reason: 'not_eligible' };
 
@@ -1316,6 +1401,7 @@
   }
 
   function claimMealSlot(state, slotId, nowMs) {
+    if (isClockRolledBack(state, nowMs)) return { ok: false, reason: 'clock_rollback' };
     var status = getMealStatus(state, nowMs);
     var target = null;
     for (var i = 0; i < status.length; i += 1) {
@@ -1366,19 +1452,58 @@
       var a = list[i];
       var cur = getMetricValue(state, a.metric);
       var claimed = state.achClaimed.indexOf(a.id) !== -1;
-      var ready = !claimed && cur >= a.target;
+      var lockedByPrev = !!(a.prevId && state.achClaimed.indexOf(a.prevId) === -1);
+      var ready = !claimed && !lockedByPrev && cur >= a.target;
       out.push({
         id: a.id,
         cat: a.cat,
+        chain: a.chain || null,
+        prevId: a.prevId || null,
         title: a.title,
         desc: a.desc,
         cur: Math.min(cur, a.target),
         target: a.target,
         merit: a.merit,
         claimed: claimed,
+        lockedByPrev: lockedByPrev,
         ready: ready
       });
     }
+    return out;
+  }
+
+  // 渐进式阶梯展示：同链条仅展示当前未领奖的前沿档（已全领则展示最高档），消除新手压迫感
+  function getVisibleAchievements(state) {
+    var all = getAchievementsProgress(state);
+    var out = [];
+    var seenChainActive = {};
+    var lastClaimedByChain = {};
+    for (var i = 0; i < all.length; i += 1) {
+      var item = all[i];
+      if (!item.chain) {
+        out.push(item);
+        continue;
+      }
+      if (item.claimed) {
+        lastClaimedByChain[item.chain] = item;
+        continue;
+      }
+      if (!item.lockedByPrev && !seenChainActive[item.chain]) {
+        seenChainActive[item.chain] = true;
+        out.push(item);
+      }
+    }
+    for (var ck in lastClaimedByChain) {
+      if (Object.prototype.hasOwnProperty.call(lastClaimedByChain, ck) && !seenChainActive[ck]) {
+        out.push(lastClaimedByChain[ck]);
+      }
+    }
+    // 可领奖排最前，进行中其次，已领垫底
+    out.sort(function (a, b) {
+      var ra = a.ready ? 0 : (a.claimed ? 2 : 1);
+      var rb = b.ready ? 0 : (b.claimed ? 2 : 1);
+      return ra - rb;
+    });
     return out;
   }
 
@@ -1390,12 +1515,56 @@
       if (list[i].id === achId) { target = list[i]; break; }
     }
     if (!target) return { ok: false, reason: 'not_found' };
+    if (target.prevId && state.achClaimed.indexOf(target.prevId) === -1) {
+      return { ok: false, reason: 'prev_not_claimed' };
+    }
     var cur = getMetricValue(state, target.metric);
     if (cur < target.target) return { ok: false, reason: 'not_ready' };
 
     state.achClaimed.push(achId);
     addMerit(state, target.merit, true);
     return { ok: true, merit: target.merit, title: getCurrentTitle(state) };
+  }
+
+  function getCompendiumMilestonesStatus(state) {
+    var list = cat().COMPENDIUM_MILESTONES;
+    var cur = state.unlockedLvs.length;
+    var out = [];
+    for (var i = 0; i < list.length; i += 1) {
+      var m = list[i];
+      var claimed = state.claimedMilestones.indexOf(m.id) !== -1;
+      out.push({
+        id: m.id,
+        need: m.need,
+        cur: Math.min(cur, m.need),
+        label: m.label,
+        rewardDesc: m.rewardDesc,
+        merit: m.merit,
+        claimed: claimed,
+        ready: !claimed && cur >= m.need
+      });
+    }
+    return out;
+  }
+
+  function claimCompendiumMilestone(state, milestoneId) {
+    if (state.claimedMilestones.indexOf(milestoneId) !== -1) return { ok: false, reason: 'claimed' };
+    var list = cat().COMPENDIUM_MILESTONES;
+    var target = null;
+    for (var i = 0; i < list.length; i += 1) {
+      if (list[i].id === milestoneId) { target = list[i]; break; }
+    }
+    if (!target) return { ok: false, reason: 'not_found' };
+    if (state.unlockedLvs.length < target.need) return { ok: false, reason: 'not_ready' };
+    state.claimedMilestones.push(milestoneId);
+    addMerit(state, target.merit, true);
+    if (target.blessTickets) state.props.blessTickets += target.blessTickets;
+    if (target.upgradeTickets) state.props.upgradeTickets += target.upgradeTickets;
+    return { ok: true, merit: target.merit, rewardDesc: target.rewardDesc };
+  }
+
+  function clearCompendiumNew(state) {
+    state.newLvs = [];
   }
 
   function getCurrentTitle(state) {
@@ -1607,11 +1776,18 @@
         shrineCanUpgrade += 1;
       }
     }
+    var compList = getCompendiumMilestonesStatus(state);
+    var compReady = 0;
+    for (var c = 0; c < compList.length; c += 1) {
+      if (compList[c].ready) compReady += 1;
+    }
+    var newLvsCount = state.newLvs ? state.newLvs.length : 0;
     return {
       checkin: checkinCount,
       ach: achCount,
       shrine: shrineCanUpgrade,
-      hall: achCount + (shrineCanUpgrade > 0 ? 1 : 0)
+      compendium: compReady + (newLvsCount > 0 ? 1 : 0),
+      hall: achCount + compReady + (shrineCanUpgrade > 0 ? 1 : 0) + (newLvsCount > 0 ? 1 : 0)
     };
   }
 
@@ -1658,6 +1834,8 @@
       brs: state.bestRushScore,
       mlv: state.maxUnlockedLv,
       ulv: state.unlockedLvs,
+      nlv: state.newLvs || [],
+      cm: state.claimedMilestones || [],
       usk: state.unlockedSkins,
       ask: state.activeSkin,
       uml: state.unlockedMallets,
@@ -1669,6 +1847,7 @@
       ach: state.achClaimed,
       gft: state.redeemedGifts,
       fan: state.hasFanBadge ? 1 : 0,
+      fgm: state.followGuideMuted ? 1 : 0,
       gfc: state.giftFailCount,
       glk: state.giftLockUntil,
       sol: state.claimedSolarTerms,
@@ -1725,6 +1904,8 @@
     if (typeof raw.brs === 'number') base.bestRushScore = Math.max(0, Math.round(raw.brs));
     if (typeof raw.mlv === 'number') base.maxUnlockedLv = Math.max(1, Math.min(12, Math.round(raw.mlv)));
     if (Array.isArray(raw.ulv) && raw.ulv.length) base.unlockedLvs = raw.ulv.slice();
+    if (Array.isArray(raw.nlv)) base.newLvs = raw.nlv.slice();
+    if (Array.isArray(raw.cm)) base.claimedMilestones = raw.cm.slice();
     if (Array.isArray(raw.usk) && raw.usk.length) base.unlockedSkins = raw.usk.slice();
     if (typeof raw.ask === 'string') base.activeSkin = raw.ask;
     if (Array.isArray(raw.uml)) base.unlockedMallets = raw.uml.slice();
@@ -1736,6 +1917,7 @@
     if (Array.isArray(raw.ach)) base.achClaimed = raw.ach.slice();
     if (Array.isArray(raw.gft)) base.redeemedGifts = raw.gft.slice();
     base.hasFanBadge = !!raw.fan;
+    base.followGuideMuted = !!raw.fgm;
     if (typeof raw.gfc === 'number') base.giftFailCount = Math.max(0, raw.gfc);
     if (typeof raw.glk === 'number') base.giftLockUntil = Math.max(0, raw.glk);
     if (Array.isArray(raw.sol)) base.claimedSolarTerms = raw.sol.slice();
@@ -1833,6 +2015,8 @@
     RUSH_TICKET_COST: RUSH_TICKET_COST,
     RUSH_DAILY_MAX: RUSH_DAILY_MAX,
     createInitialState: createInitialState,
+    isClockRolledBack: isClockRolledBack,
+    clampRankScore: clampRankScore,
     syncDayRollover: syncDayRollover,
     getDailyFreeCleanseMax: getDailyFreeCleanseMax,
     getAutoZenMaxMinutes: getAutoZenMaxMinutes,
@@ -1861,12 +2045,19 @@
     buyOrEquipSkin: buyOrEquipSkin,
     buyOrEquipMallet: buyOrEquipMallet,
     claimDailyCheckin: claimDailyCheckin,
+    claimCheckinDouble: claimCheckinDouble,
+    canRepairStreakByShare: canRepairStreakByShare,
+    repairStreakByShare: repairStreakByShare,
     canMakeupCheckin: canMakeupCheckin,
     makeupCheckin: makeupCheckin,
     getMealStatus: getMealStatus,
     claimMealSlot: claimMealSlot,
     getAchievementsProgress: getAchievementsProgress,
+    getVisibleAchievements: getVisibleAchievements,
     claimAchievement: claimAchievement,
+    getCompendiumMilestonesStatus: getCompendiumMilestonesStatus,
+    claimCompendiumMilestone: claimCompendiumMilestone,
+    clearCompendiumNew: clearCompendiumNew,
     getCurrentTitle: getCurrentTitle,
     redeemGiftCode: redeemGiftCode,
     previewTodayRarity: previewTodayRarity,

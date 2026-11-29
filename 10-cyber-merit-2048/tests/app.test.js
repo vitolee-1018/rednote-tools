@@ -289,6 +289,119 @@ test('9. Balance-check arithmetic: exact 20 achievements (2,000 merit), exact sh
   }
 });
 
+test('10. SOP 01 Check-in: round 1 vs round 2 Day 7 isolation, share-double idempotency, share-repair 1/round & clock rollback guard', () => {
+  const sb = createSandbox();
+  const E = sb.CyberMuyuEngine;
+  const C = sb.CyberMuyuCatalog;
+  const dayMs = 24 * 3600 * 1000;
+  let t = Date.UTC(2026, 10, 29, 4, 0, 0);
+  const s = E.createInitialState(t);
+
+  // Clock rollback > 1h blocks checkin & meal claim
+  const rolledBack = t - 3700000;
+  assert.equal(E.claimDailyCheckin(s, rolledBack).reason, 'clock_rollback');
+  assert.equal(E.claimMealSlot(s, 'morning', rolledBack).reason, 'clock_rollback');
+
+  // Day 1 claim + share-to-double idempotency
+  const c1 = E.claimDailyCheckin(s, t);
+  assert.equal(c1.ok, true);
+  assert.equal(c1.round, 1);
+  assert.equal(c1.cycleDay, 1);
+  const mBeforeDbl = s.totalMerit;
+  const d1 = E.claimCheckinDouble(s, t);
+  assert.equal(d1.ok, true);
+  assert.equal(d1.merit, 50);
+  assert.equal(s.totalMerit, mBeforeDbl + 50);
+  assert.equal(E.claimCheckinDouble(s, t).reason, 'already_doubled');
+
+  // Simulate Day 2..Day 7 of round 1 -> Day 7 unlocks jade skin
+  for (let d = 2; d <= 7; d += 1) {
+    t += dayMs;
+    const r = E.claimDailyCheckin(s, t);
+    assert.equal(r.ok, true);
+    assert.equal(r.round, 1);
+    assert.equal(r.cycleDay, d);
+  }
+  assert.equal(s.unlockedSkins.includes('jade'), true);
+
+  // Day 8 enters round 2, cycleDay resets to 1, repairedInRound resets to false
+  s.checkin.repairedInRound = true;
+  t += dayMs;
+  const r2d1 = E.claimDailyCheckin(s, t);
+  assert.equal(r2d1.ok, true);
+  assert.equal(r2d1.round, 2);
+  assert.equal(r2d1.cycleDay, 1);
+  assert.equal(s.checkin.repairedInRound, false);
+
+  // Round 2 Day 7 definition uses loop reward (260 merit, no unlockJade)
+  const loopDay7 = C.getCheckinDayDef(2, 7);
+  assert.equal(loopDay7.merit, 260);
+  assert.equal(!!loopDay7.extra.unlockJade, false);
+
+  // Skip 1 day (missed yesterday) -> share-to-repair works once per round, blocked on 2nd attempt
+  t += dayMs * 2;
+  assert.equal(E.canRepairStreakByShare(s, t), true);
+  const rep1 = E.repairStreakByShare(s, t);
+  assert.equal(rep1.ok, true);
+  assert.equal(s.checkin.repairedInRound, true);
+  assert.equal(E.canRepairStreakByShare(s, t), false);
+});
+
+test('11. SOP 02 Achievement chains & Compendium 50%/100% milestones + NEW clearing', () => {
+  const sb = createSandbox();
+  const E = sb.CyberMuyuEngine;
+  const t0 = Date.UTC(2026, 10, 29, 4, 0, 0);
+  const s = E.createInitialState(t0);
+
+  // Satisfy both tap_108 and tap_1k metrics, but tap_1k MUST be blocked until tap_108 is claimed
+  s.totalTaps = 1500;
+  assert.equal(E.claimAchievement(s, 'tap_1k').reason, 'prev_not_claimed');
+  const visBefore = E.getVisibleAchievements(s).map((a) => a.id);
+  assert.equal(visBefore.includes('tap_108'), true);
+  assert.equal(visBefore.includes('tap_1k'), false);
+
+  assert.equal(E.claimAchievement(s, 'tap_108').ok, true);
+  const visAfter = E.getVisibleAchievements(s).map((a) => a.id);
+  assert.equal(visAfter.includes('tap_1k'), true);
+  assert.equal(E.claimAchievement(s, 'tap_1k').ok, true);
+
+  // Compendium 50% (6/12) & 100% (12/12) milestones + idempotency
+  assert.equal(E.claimCompendiumMilestone(s, 'tiles_50').reason, 'not_ready');
+  s.unlockedLvs = [1, 2, 3, 4, 5, 6];
+  s.newLvs = [2, 3, 4, 5, 6];
+  const m50 = E.claimCompendiumMilestone(s, 'tiles_50');
+  assert.equal(m50.ok, true);
+  assert.equal(m50.merit, 80);
+  assert.equal(E.claimCompendiumMilestone(s, 'tiles_50').reason, 'claimed');
+  E.clearCompendiumNew(s);
+  assert.equal(s.newLvs.length, 0);
+});
+
+test('12. SOP 03 & 06: rank score clamp, rush next-tier diff, followGuideMuted & daily seal serialization', () => {
+  const sb = createSandbox();
+  const E = sb.CyberMuyuEngine;
+  const C = sb.CyberMuyuCatalog;
+  const t0 = Date.UTC(2026, 10, 29, 4, 0, 0);
+  const s = E.createInitialState(t0);
+
+  assert.equal(E.clampRankScore(1, 999999), 50000);
+  assert.equal(E.clampRankScore(2, 999999), 80000);
+  assert.equal(E.clampRankScore(3, -10), 0);
+
+  const tInfo = C.getRushTierInfo(450);
+  assert.equal(tInfo.nextName, '中吉福运盒');
+  assert.equal(tInfo.nextDiff, 50);
+  assert.equal(C.getRushTierInfo(7000).nextDiff, 0);
+
+  s.followGuideMuted = true;
+  s.stats.dailyStreak = 4;
+  s.stats.dailySealedDate = s.todayDate;
+  const restored = E.deserializeState(E.serializeState(s), t0 + 1000);
+  assert.equal(restored.followGuideMuted, true);
+  assert.equal(restored.stats.dailyStreak, 4);
+  assert.equal(restored.stats.dailySealedDate, s.todayDate);
+});
+
 let failed = 0;
 for (const t of tests) {
   try {

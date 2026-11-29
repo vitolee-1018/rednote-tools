@@ -89,9 +89,9 @@
     <!-- 底部工具行 + 主 CTA -->
     <footer class="bottom-dock">
       <div class="prop-drawer" id="prop-drawer">
-        <button class="prop-chip" id="btn-prop-cleanse" type="button">🧹消业障</button>
-        <button class="prop-chip" id="btn-prop-swap" type="button">🔀移形换影</button>
-        <button class="prop-chip" id="btn-prop-upgrade" type="button">⬆️点石成金</button>
+        <button class="prop-chip" id="btn-prop-cleanse" type="button">消业障</button>
+        <button class="prop-chip" id="btn-prop-swap" type="button">移形换影</button>
+        <button class="prop-chip" id="btn-prop-upgrade" type="button">点石成金</button>
       </div>
       <div class="tool-row">
         <button class="tool-btn" id="btn-bless" type="button"><span class="aigc-ico sm ico-bless"></span><span id="txt-bless">赐福 -20</span></button>
@@ -111,6 +111,17 @@
         <button class="modal-close" id="btn-modal-close" type="button" aria-label="关闭">×</button>
       </div>
       <div class="modal-body" id="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- 情绪峰值胶囊关注引导浮层（单次会话最多触发 1 次，复用 --follow-tip-top / --follow-arrow-right） -->
+  <div class="follow-guide" id="follow-guide" role="dialog" aria-live="polite">
+    <div class="follow-guide-arrow"></div>
+    <div class="follow-guide-title" id="follow-guide-title">点右上角「··· → 关注作者」</div>
+    <div class="follow-guide-desc" id="follow-guide-desc">去作者个人简介领全套粉丝礼包码，第一时间收新皮肤上新通知！</div>
+    <div class="follow-guide-actions">
+      <button class="action-btn secondary" id="btn-follow-mute" type="button">不再提示</button>
+      <button class="action-btn" id="btn-follow-ok" type="button">知道啦</button>
     </div>
   </div>
 

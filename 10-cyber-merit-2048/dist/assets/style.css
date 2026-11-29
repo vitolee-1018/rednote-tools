@@ -791,6 +791,116 @@ body.zen-focus .board-section {
   opacity: 1;
 }
 
+/* 情绪峰值胶囊关注浮层 (SOP 03) */
+.follow-guide {
+  position: fixed;
+  top: var(--follow-tip-top, 56px);
+  right: 12px;
+  width: 248px;
+  padding: 12px 12px 10px;
+  border-radius: 12px;
+  background: rgba(28, 20, 18, 0.96);
+  border: 1.5px solid rgba(242, 201, 125, 0.72);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
+  z-index: 55;
+  display: none;
+}
+
+.follow-guide.visible {
+  display: block;
+}
+
+.follow-guide-arrow {
+  position: absolute;
+  top: -7px;
+  right: var(--follow-arrow-right, 44px);
+  width: 12px;
+  height: 12px;
+  background: rgba(28, 20, 18, 0.96);
+  border-top: 1.5px solid rgba(242, 201, 125, 0.72);
+  border-left: 1.5px solid rgba(242, 201, 125, 0.72);
+  transform: rotate(45deg);
+}
+
+.follow-guide-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent-gold);
+  margin-bottom: 4px;
+}
+
+.follow-guide-desc {
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--text-primary);
+  margin-bottom: 8px;
+}
+
+.follow-guide-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.follow-guide-actions .action-btn {
+  margin-left: 6px;
+  padding: 5px 10px;
+  font-size: 11px;
+}
+
+/* 签到四态 & Day 7 高亮 (SOP 01) */
+.list-item.checkin-today {
+  border-color: rgba(245, 196, 81, 0.85);
+  background: rgba(245, 196, 81, 0.14);
+}
+
+.list-item.checkin-day7 {
+  border: 1.5px solid rgba(255, 224, 130, 0.9);
+  background: linear-gradient(135deg, rgba(169, 36, 43, 0.25), rgba(245, 196, 81, 0.16));
+}
+
+.list-item.checkin-done {
+  opacity: 0.62;
+}
+
+.checkin-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  background: rgba(245, 196, 81, 0.22);
+  color: var(--accent-gold);
+}
+
+/* 图鉴进度条 & NEW 角标 (SOP 02) */
+.comp-progress-wrap {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+  margin: 4px 0 8px;
+}
+
+.comp-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #E5B962, #FFE48A);
+  border-radius: 999px;
+}
+
+.new-tag {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 800;
+  background: #FF4D4F;
+  color: #FFF;
+  vertical-align: middle;
+}
+
 .sr-status {
   position: absolute;
   width: 1px;
