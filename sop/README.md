@@ -40,5 +40,5 @@ flowchart LR
 
 ## 专项规范与通用系统库
 - **AI 生图提示词规范**：[prompt-guidelines.md](./prompt-guidelines.md)
-- **通用游戏系统规范库**：[systems/README.md](./systems/README.md)（含签到系统 [01-checkin-system.md](./systems/01-checkin-system.md) 等）
+- **通用游戏系统规范库**：[systems/README.md](./systems/README.md)（含签到 [01-checkin-system.md](./systems/01-checkin-system.md)、成就与图鉴 [02-achievement-and-compendium.md](./systems/02-achievement-and-compendium.md) 等）
 
