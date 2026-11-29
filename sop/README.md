@@ -35,3 +35,10 @@ flowchart LR
 1. **分阶段对齐，不跳步**：每个 Stage 完成后给出简洁交付摘要，获得用户确认再切入下一 Stage（尤其是 Stage 1 定稿、Stage 3 素材选定、Stage 4 扫码预览通过）。
 2. **分支开发**：新游戏或大版本统一从 `main` 切出独立分支（`feat/<game-slug>-<topic>`），全部测试与同步校验通过后提 PR 合并。
 3. **公共优先**：凡跨游戏通用的端能力、图标、工具函数，一律沉淀到根目录 `shared/`，严禁直接修改各游戏 `dist/assets/` 下的同步副本。
+
+---
+
+## 专项规范与通用系统库
+- **AI 生图提示词规范**：[prompt-guidelines.md](./prompt-guidelines.md)
+- **通用游戏系统规范库**：[systems/README.md](./systems/README.md)（含签到系统 [01-checkin-system.md](./systems/01-checkin-system.md) 等）
+
