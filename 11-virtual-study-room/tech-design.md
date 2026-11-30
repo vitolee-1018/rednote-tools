@@ -25,8 +25,8 @@
 │       ├── audio-mixer.js         # [模块 5] Web Audio 双轨混音台（Lo-Fi/八音盒 + 4白噪音）
 │       ├── scene-renderer.js      # [模块 6] AIGC 零错位渲染 + 桌面微互动 + 3:4 打卡照导出
 │       ├── app.js                 # [模块 7] 主状态机 + 6 分钟心跳调度 + 切后台生命周期守卫
-│       └── img/                   # AIGC 底图与 cutout-grid.mjs 切图 + [按需同步] shared/art/watercolor/ui-icons.png（总 ZIP ≤ 1.35 MiB）
-├── publish-assets/                # icon.png (1024×1024, ≤250K) + cover-3x4.jpg (900×1200)
+│       └── img/                   # AIGC 底图与 cutout-grid.mjs 切图 + [按需同步] shared/art/watercolor/ui-icons.png（总 ZIP ≤ 1.50 MiB）
+├── publish-assets/                # icon.png (1024×1024, ≤250K) + cover-3x4.png (900×1200)
 └── tests/
     └── app.test.js                # Node 自动化回归测试套件
 ```
@@ -369,8 +369,13 @@ function composeRoomSeats(roomNo, realUsers, botPoolState, invitedBuddy, nowMs) 
   botPoolState = stepBotLifecycle(botPoolState, roomNo, bj.dateKey, nowMs);
 
   // 2. 优先级装配同桌：同桌邀请码好友(置顶 0 号位) → 真人(最多占满5席) → 人机补齐空位
+  // 跨轮换严格去重：botPoolState.usedToday 按 dateKey 记录当日已用昵称，确保同房同日绝不重名
+  if (botPoolState.dateKey !== bj.dateKey) {
+    botPoolState.dateKey = bj.dateKey;
+    botPoolState.usedToday = {};
+  }
   var companions = [];
-  var usedNames = {};
+  var usedNames = Object.assign({}, botPoolState.usedToday);
   if (invitedBuddy) {
     companions.push(invitedBuddy);
     usedNames[invitedBuddy.nickname] = true;
@@ -379,11 +384,12 @@ function composeRoomSeats(roomNo, realUsers, botPoolState, invitedBuddy, nowMs) 
     companions.push(realUsers[i]);
     usedNames[realUsers[i].nickname] = true;
   }
-  // 真人不足目标人数时，由 200 昵称人机平滑补位（去重昵称）
+  // 真人不足目标人数时，由 200 昵称人机平滑补位（去重昵称并回写 botPoolState.usedToday）
   while (companions.length < neededCompanions) {
     var bot = pickOrSpawnBot(botPoolState, usedNames, roomNo, bj.dateKey, nowMs);
     companions.push(bot);
     usedNames[bot.nickname] = true;
+    botPoolState.usedToday[bot.nickname] = true;
   }
   return {
     seats: companions,          // 长度 <= 5，与玩家共同组成 6 人精致小房
@@ -605,7 +611,7 @@ function claimDoubleByShare(checkin, nowMs) { /* 校验 lastClaimDate === todayK
 function repairStreakByShare(checkin, nowMs) {
   // 每轮限 1 次（!repairedInRound），支持两种入口态且限制最大断签窗口 <= 3 天：
   // ① 今日未打卡且 checkedInDate < yesterdayKey（brokenDays <= 3）：延续原 streakDays 并置 checkedInDate = yesterdayKey；
-  // ② 今日已打卡触发断签（brokenStreakPrev > 0 && brokenDate === todayKey && brokenDays <= 3）：恢复 streakDays = brokenStreakPrev + 1 并清零断签快照。
+  // ② 今日已打卡触发断签（brokenStreakPrev > 0 && brokenDate === todayKey && brokenDays <= 3）：恢复 streakDays = brokenStreakPrev + 1、清零断签快照，并同步更新 checkin.maxStreakDays = Math.max(checkin.maxStreakDays || 0, checkin.streakDays)。
 }
 
 // 2) 04 抽卡盲盒系统（隔离初始4件与Day7橘猫；新手首抽锁定 DP12/DP13/DP14；全集齐后转星尘引导小卖部）
@@ -792,6 +798,10 @@ function drawAtlasCell(ctx, atlasKey, index, dx, dy, dw, dh) {
   ctx.drawImage(atlasImages[atlasKey], col * meta.cell, row * meta.cell, meta.cell, meta.cell, dx, dy, dw, dh);
 }
 
+// 图集网格索引契约：
+// - avatars-sheet.png (4×4, 16格): 0..7 = AV01..AV08 角色整图，8..15 = AC01..AC08 分槽饰品；
+// - pets-plants-sheet.png (4×3, 12格): 0..7 = PT01..PT04 各配[打盹, 欢呼]2态，8..11 = 多肉 4 阶成长(0..3)。
+
 // 零错位分层锚点绘制（同桌与主角完全复用）
 function renderDeskAvatar(ctx, seatData, box) {
   // Layer 1: 书桌底图 & 状态气泡（专注中 / 冲刺 / 喝水）；若开灯则在书桌层叠加径向暖光渐变 rgba(255, 214, 130, 0.22) + 暖色柔光滤镜
@@ -799,7 +809,7 @@ function renderDeskAvatar(ctx, seatData, box) {
   // Layer 3: 分槽饰品 acc（slot: 'head' | 'desk' + { ox, oy, scale }）
   //   - slot === 'head': 基于 AVATAR_HEAD_ANCHORS[seatData.avatarId] 叠加 { ox, oy, scale }
   //   - slot === 'desk': 锚定在书桌桌面相对坐标
-  // Layer 4: 若 petFlag === 1，drawAtlasCell(ctx, 'petsPlants', ...) 叠加桌宠贴纸
+  // Layer 4: 优先按 seatData.petId 绘制对应桌宠（同桌码/评论快照精确还原 4 选 1），无 petId 时再按 seatData.petFlag === 1 回退 PT01
   // Layer 5: 底部真实感昵称小木牌（真人与人机样式 100% 相同）
 }
 
@@ -1015,7 +1025,7 @@ async function startFocusSessionFlow(mode, targetMinutes) {
 async function reconcileFocusOnReturn(nowMs) {
   var s = profile.focus && profile.focus.activeSession;
   if (!s || !s.active) return;
-  var evalRes = FocusEngine.evaluateFocusProgress(s, nowMs || Date.now());
+  var evalRes = FocusEngine.evaluateFocusProgress(s, nowMs || Date.now(), profile.checkin.lastSeenAt);
   if (evalRes.status === 'completed' || evalRes.status === 'auto_sealed') {
     // 关键：先同步置空 activeSession 防二次触发，再执行结算与异步落盘
     profile.focus.activeSession = null;
@@ -1046,20 +1056,29 @@ async function handlePostBuddySnapshot(focusMin, noteMsg) {
   if (res.ok) showToast('已发送招同桌评论~');
 }
 
-// board: 5 学霸榜独立提交与并发序号锁（防 board: 1~4 2009 冷却连带阻断）
-async function submitStudyLeaderboard(todayMinutes) {
-  var clamped = Math.min(360, Math.max(5, Math.floor(todayMinutes || 0)));
-  if (clamped <= (runtime.lastSubmittedStudyScore || 0)) return;
+// board: 5 学霸榜独立提交与并发序号锁（按北京时间日界线重置，防跨 0 点误跳过与 board: 1~4 冷却连带阻断）
+async function submitStudyLeaderboard(todayRankMinutesBj) {
+  var dateKeyBj = RoomSync.getBeijingParts(Date.now()).dateKey;
+  if (profile.focus.lastRankDateBj !== dateKeyBj) {
+    profile.focus.lastRankDateBj = dateKeyBj;
+    profile.focus.todayRankMinutesBj = 0;
+  }
+  var clamped = Math.min(360, Math.max(5, Math.floor(todayRankMinutesBj || profile.focus.todayRankMinutesBj || 0)));
+  var prev = runtime.lastSubmittedStudyRank;
+  if (prev && prev.dateKeyBj === dateKeyBj && clamped <= prev.bestScore) return;
   var res = await Bridge.submitScore(5, clamped);
   if (res.ok) {
-    runtime.lastSubmittedStudyScore = res.bestScore;
+    runtime.lastSubmittedStudyRank = { dateKeyBj: dateKeyBj, bestScore: res.bestScore };
     runtime.pendingStudyRankSubmit = false;
   } else if (res.reason === 'cooldown' || res.errCode === 2009) {
-    runtime.pendingStudyRankSubmit = true; // 冷却结束后随下次操作自动补提
+    runtime.pendingStudyRankSubmit = true; // 冷却结束后随 loadStudyLeaderboard / handleForegroundResume 自动补提
   }
 }
 
 async function loadStudyLeaderboard(period) {
+  if (runtime.pendingStudyRankSubmit && profile.focus.todayRankMinutesBj >= 5) {
+    await submitStudyLeaderboard(profile.focus.todayRankMinutesBj);
+  }
   var mySeq = ++runtime.rankReqSeq;
   var res = await Bridge.fetchLeaderboard(5, period || 'day', false);
   if (mySeq !== runtime.rankReqSeq) return; // 丢弃过期异步返回
@@ -1114,6 +1133,9 @@ async function handleForegroundResume() {
       startFocusUiTimer();
     }
     if (profile.room.mode === 'public_board') startRoomSyncTimers();
+    if (runtime.pendingStudyRankSubmit && profile.focus.todayRankMinutesBj >= 5) {
+      submitStudyLeaderboard(profile.focus.todayRankMinutesBj);
+    }
   } finally {
     runtime.resumingForeground = false;
   }
@@ -1139,7 +1161,7 @@ document.addEventListener('visibilitychange', function () {
 
 ## 三、 Chrome 61 / 容器合规检查清单（开发即遵守）
 
-1. **CSS 基线与横竖屏安全**：禁止 `inset: 0`、禁止 Flex/Grid `gap:`（统一 `top/right/bottom/left: 0` 与 `margin` 兜底）；监听 `visualViewport.resize` 动态写入 `--app-width` 与 `--app-height`；横屏态点击任何软键盘输入入口前必须先自动切回竖屏。
+1. **CSS 基线与横竖屏安全**：禁止 `inset: 0`、禁止 Flex/Grid `gap:`（统一 `top/right/bottom/left: 0` 与 `margin` 兜底）；若 `window.visualViewport` 存在则监听 `visualViewport.resize` 动态写入 `--app-width` 与 `--app-height`，否则降级监听 `window.resize` 读取 `window.innerWidth / innerHeight`（兼容 Chrome 61）；横屏态点击任何软键盘输入入口前必须先自动切回竖屏。
 2. **脚本与安全**：`index.html` 零内联 `<script>`、零 `onclick=`；所有昵称/Flag 渲染使用 `textContent` 防 XSS；禁止剪贴板 API（6 位同桌码用 `.selectable-text` 引导长按复制）。
 3. **串行持久化**：所有 `Bridge.saveProfile()` 统一走 `saveChain` 串行 Promise 队列，防止并发写覆盖；绝不回退 `localStorage`。
 4. **防并发串台**：`board: 1~4` 换房轮询与 `board: 5` 学霸榜切换均挂载递增序号 `reqSeq`，丢弃过期异步返回。
@@ -1179,6 +1201,7 @@ var DEFAULT_PROFILE = {
     totalTomatoes: 0,
     todayDate: '',          // 本地自然日 YYYY-MM-DD
     lastRankDateBj: '',     // board: 5 榜单专用北京时间 YYYYMMDD
+    todayRankMinutesBj: 0,  // board: 5 榜单专用北京日累计有效分钟（随 lastRankDateBj 归零，兼容海外时差）
     todayMinutes: 0,
     todayCoinsEarned: 0,
     todayFirstTomatoDone: false,
