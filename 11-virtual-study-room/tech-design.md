@@ -500,9 +500,17 @@ const SCHEDULE_AHEAD_SEC    = 0.35; // 前瞻写入窗口（彻底消灭 150ms �
 // [Music / Rain / Page / Fire / Clock / DeskASMR]
 //   ──▶ masterGain ──▶ DynamicsCompressorNode(threshold:-14, knee:18, ratio:4) ──▶ ctx.destination
 
-function createCrossfadedNoiseBuffer(ctx, type, durationSec) {
-  // 预生成 4 秒 Pink/Brown Noise AudioBuffer（内存 ~350KB）
-  // 对首尾 0.15s 做等功率余弦 Crossfade（cos/sin 平方和为 1），消除 loop=true 衔接咔哒爆音
+function applyCrossfadeLoop(buffer, fadeSec) {
+  var data = buffer.getChannelData(0);
+  var fadeSamples = Math.min(Math.floor(fadeSec * buffer.sampleRate), Math.floor(data.length / 4));
+  var len = data.length;
+  for (var i = 0; i < fadeSamples; i += 1) {
+    var t = i / fadeSamples;
+    var fadeIn  = Math.sin(t * Math.PI * 0.5);
+    var fadeOut = Math.cos(t * Math.PI * 0.5);
+    data[i] = data[i] * fadeIn + data[len - fadeSamples + i] * fadeOut;
+  }
+  return buffer; // 实际循环区间设为 [0, len - fadeSamples]
 }
 
 function unlockAndApply(prefs) {
