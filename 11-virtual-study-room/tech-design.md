@@ -127,6 +127,8 @@ const BREAK_DRINKS = [
   '白桃乌龙冰萃', '姜饼暖拿铁', '芋泥波波鲜奶', '伯爵红茶拿铁',
   '黑芝麻厚乳', '荔枝玫瑰冷萃', '青提冰美式', '深夜温牛奶' // DR16 深夜隐藏款
 ];
+const MIDNIGHT_WINDOW = { startHour: 0, endHour: 4 }; // 00:00~04:00 深夜守夜人彩蛋时段
+const COUNTDOWN_LIMITS = { titleMaxLen: 8 };           // 自定义目标倒数翻页立牌标题上限 8 字
 
 // 图集元数据契约（cutout-grid.mjs 切图对齐，禁止单图 scatter 加载）
 var ATLAS_META = {
@@ -546,10 +548,18 @@ function evaluateAchievements(counters, claimedIds) { /* 18 项阶梯链+2项隐
 function redeemSecretCode(rawCode, unlockedIds, redeemedCodes) { /* 加盐 FNV-1a 哈希离线校验，幂等防重领 */ }
 function resolveStudyTier(totalMinutes) { /* 8 档学霸段位(0..6000) + nextTierDiff */ }
 // 5) 课间 5 分钟特调风味小册（00:00~04:00 必出隐藏款「深夜温牛奶」，解锁 8 款触发成就 +100 币）
+function isMidnightWatchWindow(nowMs) {
+  var h = Math.floor(RoomSync.getBeijingParts(nowMs).minuteOfDay / 60);
+  return h >= MIDNIGHT_WINDOW.startHour && h < MIDNIGHT_WINDOW.endHour;
+}
 function shakeBreakDrink(unlockedDrinks, nowMs, rng) {
-  var hour = Math.floor(RoomSync.getBeijingParts(nowMs).minuteOfDay / 60);
-  var idx = (hour >= 0 && hour < 4) ? 15 : Math.floor((rng || Math.random)() * 15);
+  var idx = isMidnightWatchWindow(nowMs) ? 15 : Math.floor((rng || Math.random)() * 15);
   return { drinkName: BREAK_DRINKS[idx], isHiddenMidnight: idx === 15, isNew: unlockedDrinks.indexOf(idx) < 0 };
+}
+// 6) 自定义目标倒数翻页立牌（title <= 8 字，targetDate YYYY-MM-DD）
+function calcCountdownDays(countdown, nowMs) {
+  if (!countdown || !countdown.title || !countdown.targetDate) return null;
+  // 返回 { title: countdown.title.slice(0, 8), daysLeft: Math.max(0, diffDays) }，陈列于窗旁/横屏顶栏/双海报
 }
 // board: 5 学霸时长榜提交契约：固定提交当日累计有效分钟 todayMinutes (5 ~ 360)
 // 对应 day(今日学霸) / week(本周单日巅峰) / all(历史单日巅峰)，严格契合 max(score) 单标量语义
@@ -651,10 +661,11 @@ function renderDeskAvatar(ctx, seatData, box) {
 
 // 近景第一人称 6 槽自由桌搭渲染（lamp/drink/leftProp/rightProp/pet/themeId）+ 点击触发微动画与 ASMR 拟音
 function renderForegroundDesk(ctx, deskProfile, avatarProfile) {
-  // 1. 绘制桌面氛围桌垫 themeId（CSS/Canvas 纹理，零图片开销）
-  // 2. 按 slots.{lamp, drink, leftProp, rightProp} 调用 drawAtlasCell('deskProps', ...) 绘制已装备摆件
-  // 3. 若 lampOn === true，叠加径向暖光渐变 rgba(255, 214, 130, 0.22)；petId 存在时绘制桌宠
-  // 4. 绑定各槽位点击命中区，触发对应微动画 + AudioMixer.playDeskPropAsmr(propType)
+  // 1. 绘制桌面氛围桌垫 themeId（CSS/Canvas 纹理，零图片开销）；00:00~04:00 窗外切为流星雨/城市万家灯火夜景
+  // 2. 窗旁与横屏顶栏陈列自定义目标倒数翻页立牌（如「距考研初试 23 天」）
+  // 3. 按 slots.{lamp, drink, leftProp, rightProp} 调用 drawAtlasCell('deskProps', ...) 绘制已装备摆件
+  // 4. 若 lampOn === true，叠加径向暖光渐变 rgba(255, 214, 130, 0.22)；petId 存在时绘制桌宠
+  // 5. 绑定各槽位点击命中区，触发对应微动画 + AudioMixer.playDeskPropAsmr(propType)
 }
 
 // 3:4 (900×1200，对齐 sop/03) 双风格出片母版（共享保存相册/分享卡片/一键发笔记 \n\n#云端自习室/评论区招搭子）
