@@ -124,13 +124,13 @@
 
 > 固定画风前缀：`warm cozy storybook illustration, soft gouache and clean dark brown outlines, adorable chibi proportions, warm golden desk lamp light`。
 
-| 资产文件 | 规格 | 元素明细（1 底图 + 4 白底图集 + 2 上架图 + 公共复用） | 体积预算 |
+| 资产文件 | 规格 | 元素明细（1 底图 + 4 自研图集 + 1 公共复用 + 2 上架图；代码 ~130K → 总 ZIP ≤ 1.35 MiB） | 体积预算 |
 | :--- | :--- | :--- | :--- |
-| `img/room-bg.jpg` | `900 × 1200`（低对比底图） | 暖木色大落地窗自习室中远景底图（留出 5 位同桌桌区 + 底部第一人称大书桌近景区） | ≤ 220 KiB |
-| `img/avatars-sheet.png` | `4 × 4`（16 格，cell `160`） | **8 款完整软萌学习角色整图**（配 `AVATAR_HEAD_ANCHORS[0..7]`）+ **8 款分槽饰品**（`slot: 'head' \| 'desk'`） | ≤ 380 KiB |
-| `img/pets-plants-sheet.png` | `4 × 3`（12 格，cell `144`） | **4 只 SSR 治愈桌宠**（橘猫/布偶猫/柯基/仓鼠，各配打盹+欢呼态）+ **多肉绿植 4 阶成长** | ≤ 320 KiB |
-| `img/desk-props-sheet.png` | `4 × 4`（16 格，cell `144`） | **完整释放 16 格一一对应 `DP01 ~ DP16`**（取消台灯亮/灭双格占用，亮灯改由径向暖光渐变 `rgba(255,214,130,0.22)` 实现） | ≤ 360 KiB |
-| `img/study-badges.png` | `2 × 2`（4 格，cell `128`） | 番茄达标金章、夜光月牙印章、小票头号学友角标、星光加油徽章 | ≤ 120 KiB |
-| `img/ui-icons.png` | `4 × 4`（16 格，cell `96`） | 复用 `shared/art/watercolor/ui-icons.png`（`manifest.json` 登记按需同步）+ 补齐混音/横屏/盲盒等水彩小图标 | ≤ 160 KiB |
-| `publish-assets/icon.png` | `512 × 512`（1:1） | 暖黄台灯光晕下打盹小橘猫与翻开笔记本，高辨识无小字 | ≤ 180 KiB |
+| `img/room-bg.jpg` | `900 × 1200`（低对比底图） | 暖木色大落地窗自习室中远景底图（留出 5 位同桌桌区 + 底部第一人称大书桌近景区） | ≤ 190 KiB |
+| `img/avatars-sheet.png` | `4 × 4`（16 格，cell `160`） | **8 款完整软萌学习角色整图**（配 `AVATAR_HEAD_ANCHORS[0..7]`）+ **8 款分槽饰品**（`slot: 'head' \| 'desk'`） | ≤ 340 KiB |
+| `img/pets-plants-sheet.png` | `4 × 3`（12 格，cell `144`） | **4 只 SSR 治愈桌宠**（橘猫/布偶猫/柯基/仓鼠，各配打盹+欢呼态）+ **多肉绿植 4 阶成长** | ≤ 240 KiB |
+| `img/desk-props-sheet.png` | `4 × 4`（16 格，cell `144`） | **完整释放 16 格一一对应 `DP01 ~ DP16`**（取消台灯亮/灭双格占用，亮灯改由径向暖光渐变 `rgba(255,214,130,0.22)` 实现） | ≤ 260 KiB |
+| `img/study-badges.png` | `2 × 2`（4 格，cell `128`） | 仅含：番茄金章、星光加油、夜光月牙章、双人共振章（原 `3×3` 其余通用图标由下方公共图集承接） | ≤ 65 KiB |
+| `img/ui-icons.png` | `4 × 4`（16 格，cell `96`） | 在 `shared/art/manifest.json` 登记复用 `watercolor/ui-icons.png` → `11-virtual-study-room/dist/assets/img/ui-icons.png` | ~224 KiB |
+| `publish-assets/icon.png` | `1024 × 1024`（1:1，符合 `sop/03`） | 暖黄台灯光晕下打盹小橘猫与翻开笔记本，高辨识无小字 | ≤ 250 KiB |
 | `publish-assets/cover-3x4.jpg` | `900 × 1200`（3:4） | 一次性直出带标题封面：温暖灯火自习室俯拍 + 顶部花字「云端自习室」+ 底部「和同桌一起专注」 | ≤ 420 KiB |

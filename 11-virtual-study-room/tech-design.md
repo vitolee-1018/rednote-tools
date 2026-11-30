@@ -25,8 +25,8 @@
 │       ├── audio-mixer.js         # [模块 5] Web Audio 双轨混音台（Lo-Fi/八音盒 + 4白噪音）
 │       ├── scene-renderer.js      # [模块 6] AIGC 零错位渲染 + 桌面微互动 + 3:4 打卡照导出
 │       ├── app.js                 # [模块 7] 主状态机 + 6 分钟心跳调度 + 切后台生命周期守卫
-│       └── img/                   # AIGC 底图与 cutout-grid.mjs 切图目录
-├── publish-assets/                # icon.png (512×512) + cover-3x4.jpg (900×1200)
+│       └── img/                   # AIGC 底图与 cutout-grid.mjs 切图 + [按需同步] shared/art/watercolor/ui-icons.png（总 ZIP ≤ 1.35 MiB）
+├── publish-assets/                # icon.png (1024×1024, ≤250K) + cover-3x4.jpg (900×1200)
 └── tests/
     └── app.test.js                # Node 自动化回归测试套件
 ```
