@@ -16,7 +16,7 @@
 │   ├── index.html                 # Zero-JS 首屏静态可见壳 + defer 脚本引入（严禁内联脚本）
 │   └── assets/
 │       ├── style.css              # Chrome 61 基线样式（禁 inset:0 / flex gap）
-│       ├── xhs-bridge.js          # [自动同步] 小红书端能力桥接真源（Stage 2 新增只读方法 fetchRankListOnly）
+│       ├── xhs-bridge.js          # [自动同步] 小红书端能力桥接真源（已内置只读方法 fetchRankListOnly）
 │       ├── ui-icons.js            # [自动同步] 极简公共图标真源
 │       ├── catalog.js             # [模块 1] 静态数据配置 + 200 真实感昵称池
 │       ├── room-sync-engine.js    # [模块 2] 32 房位图编解码 + 200 昵称无差别人机 + 6 位同桌码
@@ -25,7 +25,7 @@
 │       ├── audio-mixer.js         # [模块 5] Web Audio 双轨混音台（Lo-Fi/八音盒 + 4白噪音）
 │       ├── scene-renderer.js      # [模块 6] AIGC 零错位渲染 + 桌面微互动 + 3:4 打卡照导出
 │       ├── app.js                 # [模块 7] 主状态机 + 6 分钟心跳调度 + 切后台生命周期守卫
-│       └── img/                   # AIGC 底图与 cutout-grid.mjs 切图 + [按需同步] shared/art/watercolor/ui-icons.png（总 ZIP ≤ 1.50 MiB）
+│       └── img/                   # AIGC 底图与 cutout-grid.mjs 切图 + [按需同步] shared/art/watercolor/ui-icons.png（目标总 ZIP ≤ 1.15 MiB，红线 ≤ 1.50 MiB）
 ├── publish-assets/                # icon.png (1024×1024, ≤250K) + cover-3x4.png (900×1200)
 └── tests/
     └── app.test.js                # Node 自动化回归测试套件
@@ -112,7 +112,7 @@ const PET_SNACK_PRICE = { coins: 80, shards: 15 }; // 无限复购提升亲密�
 // 3 组离线暗号（仅存加盐 FNV-1a 哈希，源码与文档严禁出现明文，不计入主图鉴 100%）
 // 归一化 + 加盐规则：hashSecretCode(raw) = fnv1a32('vsr11_salt_2026:' + String(raw || '').trim().toUpperCase())
 const SECRET_CODE_HASHES = [
-  { hash: 0x00000000, reward: { coins: 80, sticker: 'STK_SHANGAN' } },   // 暗号A: +80币+贴纸
+  { hash: 0x00000000, reward: { coins: 80, sticker: 'STK_CODE_A' } },    // 暗号A: +80币+贴纸
   { hash: 0x00000000, reward: { coins: 80, snacks: 1 } },                // 暗号B: +80币+零食×1
   { hash: 0x00000000, reward: { coins: 100, badge: '头号学友' } }        // 暗号C: +100币+小票角标
 ]; // Stage 2 编码时填入真实 FNV-1a 32-bit 哈希常量
@@ -457,9 +457,8 @@ function calcCrc5(payload25) {
   var crc = 0;
   for (var i = 24; i >= 0; i--) {
     var bit = (payload25 >>> i) & 1;
-    var msb = (crc >>> 4) & 1;
-    crc = ((crc << 1) | bit) & 31;
-    if (msb) crc ^= 0x05; // x^5 + x^2 + 1
+    var fb = ((crc >>> 4) ^ bit) & 1;
+    crc = ((crc << 1) & 31) ^ (fb ? 0x05 : 0); // 标准 LFSR CRC-5: x^5 + x^2 + 1
   }
   return crc & 31;
 }
@@ -785,7 +784,7 @@ function feedPetSnack(profile, payByShards) { /* 优先消耗免费库存 profil
 // 4) 02 图鉴宝箱(8个=1,120币) & 共 18 项纯游玩可满成就(短期5+中期8+长期含2隐藏5=2,060币) & 03 加盐哈希暗号(260币) & 06 段位/学霸榜
 function evaluateCompendiumMilestones(unlockedIds, claimedMilestones) { /* 4 类各算 50% / 100% */ }
 function evaluateAchievements(profile) { /* 读取 profile.{achievements.counters, focus, gacha, compendium, checkin.maxStreakDays}；阶梯成就显式声明 prereqId 满足 sop/systems/02:32 门控 */ }
-function redeemSecretCode(rawCode, unlockedIds, redeemedCodes) { /* 加盐 FNV-1a 哈希离线校验，幂等防重领 */ }
+function redeemSecretCode(profile, rawCode) { /* 加盐 FNV-1a 哈希离线校验，幂等防重领 */ }
 function resolveStudyTier(totalMinutes) { /* 8 档学霸段位(0..6000) + nextTierDiff + color/comment + myRank.status!=='EXACT' 时用 STUDY_PERCENT_ANCHORS 插值估算超越百分比 */ }
 // 5) 课间 5 分钟特调风味小册（00:00~04:00 必出隐藏款「深夜温牛奶」，解锁 8 款触发成就 +100 币）
 function isMidnightWatchWindow(nowMs) {
@@ -1402,7 +1401,9 @@ var DEFAULT_PROFILE = {
 function deepMergeDefaults(def, raw) {
   if (def === null) {
     if (raw === null || raw === undefined) return null;
-    return (typeof raw === 'object') ? JSON.parse(JSON.stringify(raw)) : null;
+    if (typeof raw === 'string') return raw; // 保留可空字符串槽位（petId / selectedStamp / leftProp / rightProp）
+    if (typeof raw === 'object') return JSON.parse(JSON.stringify(raw)); // 保留 activeSession / invitedBuddy
+    return null;
   }
   if (typeof def === 'number') {
     return (typeof raw === 'number' && Number.isFinite(raw)) ? raw : def;
@@ -1447,7 +1448,7 @@ function migrateProfile(raw) {
 | 海报模板 | 逐段 y 轴像素区间（画布 `900 × 1200`） | 底部安全留白 |
 | :--- | :--- | :--- |
 | **模板 A：治愈拍立得（`900 × 1200`）** | `y: 0~40` 奶油纸纹顶边距 `#FDF6EC`；`y: 40~820` 圆角实景画面（同桌/双人合拍 + 窗景 + 6 槽书桌 + 左上倒数牌 + 右上 `(700, 68)` 达标金章/月牙章）；`y: 840~920` 手写体 Flag（最多 2 行省略截断）+ 房号 `NO.101`；`y: 930~1020` 本次时长 / 今日累计 / 8 档段位徽章；`y: 1035~1125` 双人合拍注记或 6 位同桌码展示条；`y: 1140~1172` 自然口令「小红书搜「云端自习室」和我当同桌」 | `1200 - 1172 = 28px ≥ 28px` |
-| **模板 B：热敏纸学习小票（`900 × 1200`，100% Canvas 2D 零图片）** | `y: 0~56` 柔灰桌面底 + 锯齿热敏纸顶边（左右留白 `75px`，纸宽 `750px`）；`y: 56~210` 店招 `CLOUD STUDY ROOM` + 房号楼名 + 右角标（如暗号 `TONGZHUO` 解锁「头号学友」）+ 日期时间戳 + 虚线；`y: 220~680` 定高 6 行消费明细（深度专注时长、收获番茄数、伴学白噪音、桌面互动次数、桌宠陪伴、战胜拖延症 `×1`）；`y: 695~835` 今日总计大字 + 自定义目标倒数行（如「距考研初试 23 天」）+ 网感学霸人设标签 + 单行截断 Flag；`y: 850~1030` 装饰条形码 + 右侧限定日期印章 + 桌宠脚印签名；`y: 1045~1145`（锯齿纸底至 `1165`）「小红书搜「云端自习室」打印你的学习小票」 | `1200 - 1165 = 35px ≥ 28px` |
+| **模板 B：热敏纸学习小票（`900 × 1200`，100% Canvas 2D 零图片）** | `y: 0~56` 柔灰桌面底 + 锯齿热敏纸顶边（左右留白 `75px`，纸宽 `750px`）；`y: 56~210` 店招 `CLOUD STUDY ROOM` + 房号楼名 + 右角标（如暗号C解锁「头号学友」）+ 日期时间戳 + 虚线；`y: 220~680` 定高 6 行消费明细（深度专注时长、收获番茄数、伴学白噪音、桌面互动次数、桌宠陪伴、战胜拖延症 `×1`）；`y: 695~835` 今日总计大字 + 自定义目标倒数行（如「距考研初试 23 天」）+ 网感学霸人设标签 + 单行截断 Flag；`y: 850~1030` 装饰条形码 + 右侧限定日期印章 + 桌宠脚印签名；`y: 1045~1145`（锯齿纸底至 `1165`）「小红书搜「云端自习室」打印你的学习小票」 | `1200 - 1165 = 35px ≥ 28px` |
 
 ### 4.4 自动化测试矩阵（`tests/app.test.js` 8 大必测分组，一步覆盖 `sop/04` 回归门禁）
 1. **静态真源校验**：`BOT_NICKNAMES.length === 200` 且全去重、`ITEMS` 精确 36 件（4 初始 + 1 Day7 + 31 盲盒 `[8N/11R/9SR/3SSR]`）、`WORKBENCH_THEMES` / `PHOTO_STAMPS` 价格与总账闭环验证、`SECRET_CODE_HASHES` 无明文且加盐归一化正确。
