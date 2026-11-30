@@ -743,26 +743,43 @@ async function bootFocusRecovery() {
   await reconcileFocusOnReturn(); // 已满番茄/180m自动补结算；未满则无缝续跑
 }
 
-// 生命周期守卫（SOP 特例：切后台立即停定时器/音震/常亮并补落盘，回前台时间戳差分续算）
+function clearAllTimers() {
+  clearInterval(runtime.focusUiTimer);  runtime.focusUiTimer = null;
+  clearInterval(runtime.heartbeatTimer); runtime.heartbeatTimer = null;
+  clearInterval(runtime.pollTimer);      runtime.pollTimer = null;
+  (runtime.cheerReplyTimers || []).forEach(clearTimeout); // 清理全部延迟回礼定时器
+  runtime.cheerReplyTimers = [];
+}
+
+// 生命周期守卫（SOP 特例：切后台全量停表停音停震并 flush 落盘，回前台跨日/专注/人机全量对账）
 document.addEventListener('visibilitychange', function () {
   if (document.hidden) {
-    clearInterval(runtime.focusUiTimer);
-    runtime.focusUiTimer = null;
+    clearAllTimers();
     AudioMixer.suspendForBackground();
     Bridge.setKeepScreenOn(false);
     if (profile.focus.activeSession && profile.focus.activeSession.active) {
       profile.focus.activeSession.lastTickAt = Date.now();
-      persistProfile(); // 切后台刷入 saveChain 队列防回收丢进度
+      flushPersistProfile(); // 立即 flush saveChain，防止后台回收丢进度
     }
   } else {
+    var nowMs = Date.now();
+    // 1. 检测是否跨自然日（刷新签到红点、今日重置、窗外昼夜天色）
+    checkMidnightRollover(nowMs);
+    // 2. 校准 activeSession（若已满钟直接结算并进入 BREAK_5M）
+    if (profile.focus.activeSession && profile.focus.activeSession.active) {
+      reconcileFocusOnReturn(nowMs);
+    }
+    // 3. 重算当前人机作息状态并刷新同桌席位
+    refreshRoomSeatsWithBots(nowMs);
+    // 4. 若仍在专注中：恢复常亮、尝试唤醒音频（iOS 失败弹手势恢复胶囊）并重启计时/心跳
     if (profile.focus.activeSession && profile.focus.activeSession.active) {
       Bridge.setKeepScreenOn(true);
       AudioMixer.resumeWithIosFallback(function () {
         showTopResumeAudioPill('🎵 轻点恢复白噪音');
       });
-      reconcileFocusOnReturn(); // 宽松时间戳续算；completed / auto_sealed 时温柔结算并清空 activeSession
       startFocusUiTimer();
     }
+    if (runtime.roomMode === 'public_board') startRoomSyncTimers();
   }
 });
 ```
