@@ -989,7 +989,7 @@
         btns.appendChild(mkB('💬 评论区招搭子', false, function () { host.handlePostBuddySnapshot(st.validMin, '来坐我旁边一起专注吧！'); }));
       }
       btns.appendChild(mkB('🎁 去开盲盒', false, function () { host.openGachaModal(); }));
-      btns.appendChild(mkB('🏠 回到大厅', false, function () {
+      var homeBtn = mkB('🏠 回到大厅', false, function () {
         host.closeAllModals();
         host.setUiMode('LOBBY');
         if (!profile.checkin.lastClaimDate) {
@@ -997,7 +997,11 @@
         } else {
           host.maybeShowFollowGuide();
         }
-      }));
+      });
+      if (runtime.canUseComment) {
+        homeBtn.style.width = 'calc(100% - 8px)';
+      }
+      btns.appendChild(homeBtn);
       body.appendChild(btns);
     }
 
