@@ -226,10 +226,8 @@
     if (focusHud) focusHud.classList.toggle('hidden', mode !== 'FOCUSING');
 
     if (mode === 'FOCUSING') {
-      if (Bridge && typeof Bridge.setCloseRetentionEnabled === 'function') Bridge.setCloseRetentionEnabled(true);
       if (profile.settings.landscapePref) toggleLandscapeMode(true);
     } else {
-      if (Bridge && typeof Bridge.setCloseRetentionEnabled === 'function') Bridge.setCloseRetentionEnabled(false);
       toggleLandscapeMode(false);
       if (runtime.isDimScreen) {
         runtime.isDimScreen = false;
@@ -481,7 +479,7 @@
     }
   }
 
-  function applyFocusSettlementSync(evalRes, nowMs) {
+  function applyFocusSettlementSync(evalRes, nowMs, startedAt) {
     var ts = typeof nowMs === 'number' ? nowMs : Date.now();
     var localKey = Meta.getLocalDateKey(ts);
     var yesterdayLocalKey = Meta.getYesterdayLocalDateKey(ts);
@@ -500,7 +498,8 @@
       profile.focus.todayRankMinutesBj = Math.min(360, (profile.focus.todayRankMinutesBj || 0) + settlement.validMin);
       Meta.markDailyStudyActivity(profile.checkin, localKey, yesterdayLocalKey);
       profile.checkin.lastSeenAt = Math.max(profile.checkin.lastSeenAt || 0, ts);
-      if (settlement.validMin >= 25 && Meta.isMidnightWatchWindow(ts)) {
+      var hitMidnight = Meta.isMidnightWatchWindow(ts) || (typeof startedAt === 'number' && Meta.isMidnightWatchWindow(startedAt));
+      if (settlement.validMin >= 25 && hitMidnight) {
         profile.achievements.counters.nightSessions = (profile.achievements.counters.nightSessions || 0) + 1;
       }
       submitStudyLeaderboard(profile.focus.todayRankMinutesBj);
@@ -519,9 +518,10 @@
       if (runtime.focusUiTimer) { global.clearInterval(runtime.focusUiTimer); runtime.focusUiTimer = null; }
       if (Bridge) Bridge.setKeepScreenOn(false);
 
-      // 首个 await 前同步置空 activeSession 防二次结算
+      // 首个 await 前先暂存 startedAt 再同步置空 activeSession 防二次结算
+      var startedAt = profile.focus.activeSession.startedAt;
       profile.focus.activeSession = null;
-      var settlement = applyFocusSettlementSync(evalRes, nowMs || Date.now());
+      var settlement = applyFocusSettlementSync(evalRes, nowMs || Date.now(), startedAt);
       await persistProfile();
 
       if (settlement.validMin < 5) {
@@ -631,7 +631,7 @@
     if (uiBusy) return;
     uiBusy = true;
     try {
-      if (!profile.settings.muted) AudioMixer.unlockAndApply(profile.settings);
+      if (!profile.settings.muted) AudioMixer.unlockForSfx(profile.settings);
       var cost = Meta.calcBlindBoxCost(profile.tickets, profile.coins, count);
       if (!cost.ok) {
         showToast(count === 5 ? ('五连还需要 ' + (cost.needCoins - profile.coins) + ' 专注币哦~') : '专注币不足，专注 5 分钟就能赚币开盲盒啦~');
@@ -668,7 +668,9 @@
   }
 
   function buildPosterSnapshot() {
-    var bj = RoomSync.getBeijingParts(Date.now());
+    var nowMs = Date.now();
+    var localNow = new Date(nowMs);
+    var pad2 = function (n) { return n < 10 ? '0' + n : String(n); };
     var tier = Meta.resolveStudyTier(profile.focus.totalMinutes);
     var bInfo = Catalog.getBuildingByBoard(profile.room.board || profile.room.lastPublicBoard || 1);
     var petObj = profile.avatar.petId ? Catalog.getItemById(profile.avatar.petId) : null;
@@ -682,12 +684,13 @@
       weather: profile.desk.weather,
       seed: RoomSync.fnv1a32(profile.desk.flagText || 'study') % 512
     });
+    var localDateStr = Meta.getLocalDateKey(nowMs);
     return {
       roomNo: profile.room.roomNo || 101,
       buildingName: bInfo ? bInfo.shortName : '云端自习室',
       nickname: profile.nickname || '认真学习的我',
       weather: profile.desk.weather,
-      isMidnight: Meta.isMidnightWatchWindow(Date.now()),
+      isMidnight: Meta.isMidnightWatchWindow(nowMs),
       avatarId: profile.avatar.avatarId,
       accId: profile.avatar.accId,
       petId: profile.avatar.petId,
@@ -697,7 +700,7 @@
       selectedStamp: profile.desk.selectedStamp,
       receiptBadge: (profile.desk.ownedReceiptBadges && profile.desk.ownedReceiptBadges[0]) || '',
       flagText: profile.desk.flagText,
-      countdown: Meta.calcCountdownDays(profile.desk.countdown, Date.now()),
+      countdown: Meta.calcCountdownDays(profile.desk.countdown, nowMs),
       sessionMin: (runtime.lastSettlement && runtime.lastSettlement.validMin) || Math.max(5, profile.focus.todayMinutes || 25),
       todayMin: profile.focus.todayMinutes || 25,
       tomatoes: (runtime.lastSettlement && runtime.lastSettlement.tomatoes) || Math.max(1, Math.floor((profile.focus.todayMinutes || 25) / 25)),
@@ -707,8 +710,8 @@
       streakDays: profile.checkin.streakDays || 1,
       inviteCode: myCode,
       buddy: runtime.invitedBuddy,
-      dateStr: Meta.getLocalDateKey(Date.now()),
-      dateTimeStr: Meta.getLocalDateKey(Date.now()) + '  ' + (bj.hour < 10 ? '0' : '') + bj.hour + ':' + (bj.minute < 10 ? '0' : '') + bj.minute,
+      dateStr: localDateStr,
+      dateTimeStr: localDateStr + '  ' + pad2(localNow.getHours()) + ':' + pad2(localNow.getMinutes()),
       soundLabel: (profile.settings.musicType === 'musicbox' ? '八音盒' : 'Lo-Fi') + ' + 白噪音',
       interactions: (profile.achievements.counters.lampToggles || 0) + (profile.achievements.counters.petTaps || 0) + 1
     };
@@ -741,10 +744,12 @@
     var shell = $('stageShell');
     var x;
     var y;
-    // 顺时针 rotate(90deg) 横屏旋转态做精确逆变换，确保台灯/桌宠/同桌点击 100% 命中
+    // 顺时针 rotate(90deg) 横屏旋转态做比例缩放逆变换，确保台灯/桌宠/同桌点击 100% 命中
     if (shell && shell.classList.contains('is-landscape-rotated')) {
-      x = clientY - rect.top;
-      y = rect.right - clientX;
+      var cw = canvas.clientWidth || 360;
+      var ch = canvas.clientHeight || 480;
+      x = (clientY - rect.top) * (cw / (rect.height || cw));
+      y = (rect.right - clientX) * (ch / (rect.width || ch));
     } else {
       x = clientX - rect.left;
       y = clientY - rect.top;
@@ -775,7 +780,7 @@
       var petId = profile.avatar.petId;
       var aff = (petId && profile.avatar.petAffinity[petId]) || { lv: 1 };
       var qList = Catalog.PET_AFFINITY_QUOTES;
-      showBubble(zone.isDutyCat ? '🐾 值班橘猫呼噜噜陪你学习（连签 7 天就能带回家哦）' : ('🐾 ' + qList[Math.min(qList.length - 1, (aff.lv || 1) - 1)]));
+      showBubble(zone.isDutyCat ? '🐾 值班橘猫呼噜噜陪你学习（累计签到 7 天就能带回家哦）' : ('🐾 ' + qList[Math.min(qList.length - 1, (aff.lv || 1) - 1)]));
       persistProfile(); updateHudAndDots();
     } else if (zone.id === 'plant') {
       AudioMixer.playWatering();
@@ -799,6 +804,8 @@
     } else if (zone.id === 'stickyWall') {
       openModal();
       panels.renderStickyModal();
+    } else if (zone.id === 'emptySeat') {
+      openRoomModal();
     } else if (zone.id === 'seat' && zone.seatData) {
       profile.achievements.counters.cheersSent = (profile.achievements.counters.cheersSent || 0) + 1;
       AudioMixer.playCheer();
@@ -842,11 +849,22 @@
   function openAudioModal() { openModal(); panels.renderAudioModal(); }
   function openFlagModal() { openModal(); panels.renderFlagModal(); }
   function openBreakModal() { openModal(); panels.renderBreakModal(); }
+  function maybeEnableCloseRetention() {
+    if (!Bridge || typeof Bridge.setCloseRetentionEnabled !== 'function') return;
+    var hasPhoto = (profile.achievements.counters.notesOrPhotos || 0) >= 1;
+    var ms = Meta.evaluateCompendiumMilestones(profile.compendium.unlockedIds, profile.compendium.claimedMilestones);
+    var hasFullCat = ms.some(function (m) { return m.owned >= m.total && m.targetCount === m.total; });
+    if (hasPhoto || hasFullCat) {
+      Bridge.setCloseRetentionEnabled(true);
+    }
+  }
+
   function openPhotoModal(style) {
     if (style) runtime.photoStyle = style;
     profile.achievements.counters.notesOrPhotos = (profile.achievements.counters.notesOrPhotos || 0) + 1;
     Meta.evaluateAchievements(profile);
     persistProfile();
+    maybeEnableCloseRetention();
     updateHudAndDots();
     openModal();
     panels.renderPhotoModal();
@@ -928,9 +946,11 @@
     handlePostBuddySnapshot: handlePostBuddySnapshot,
     openPhotoModal: openPhotoModal,
     openGachaModal: openGachaModal,
+    openCheckinModal: openCheckinModal,
     openInputModalSafe: openInputModalSafe,
     loadStudyLeaderboard: loadStudyLeaderboard,
     maybeShowFollowGuide: maybeShowFollowGuide,
+    maybeEnableCloseRetention: maybeEnableCloseRetention,
     startFocusSessionFlow: startFocusSessionFlow,
     setUiMode: setUiMode
   });
@@ -945,7 +965,7 @@
         for (var i = 0; i < pills.length; i += 1) pills[i].classList.remove('active');
         btn.classList.add('active');
         runtime.selectedMode = btn.getAttribute('data-mode') || 'pomodoro';
-        runtime.selectedMinutes = Number(btn.getAttribute('data-min')) || 25;
+        runtime.selectedMinutes = runtime.selectedMode === 'free' ? 0 : (Number(btn.getAttribute('data-min')) || 25);
         AudioMixer.playUiClick();
       });
     }
@@ -1084,7 +1104,9 @@
 
     if (!profile.nickname && Catalog.BOT_NICKNAMES.length) {
       profile.nickname = Catalog.BOT_NICKNAMES[Math.floor(Math.random() * Catalog.BOT_NICKNAMES.length)];
+      persistProfile();
     }
+    maybeEnableCloseRetention();
 
     if (profile.focus.firstFocusDone) {
       runtime.selectedMinutes = 25;
@@ -1118,7 +1140,10 @@
     toggleLandscapeMode: toggleLandscapeMode,
     openInputModalSafe: openInputModalSafe,
     handleCanvasTap: handleCanvasTap,
+    openPhotoModal: openPhotoModal,
+    buildPosterSnapshot: buildPosterSnapshot,
     maybeShowFollowGuide: maybeShowFollowGuide,
+    maybeEnableCloseRetention: maybeEnableCloseRetention,
     pollCurrentRoom: pollCurrentRoom,
     loadStudyLeaderboard: loadStudyLeaderboard,
     submitStudyLeaderboard: submitStudyLeaderboard,

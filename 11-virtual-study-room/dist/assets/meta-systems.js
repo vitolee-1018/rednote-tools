@@ -406,6 +406,9 @@
       profile.desk.selectedStamp = stampId;
       return { ok: true, equippedOnly: true, stamp: stamp, message: '已选用印章：' + stamp.name };
     }
+    if (stamp.source && stamp.source !== 'shop') {
+      return { ok: false, reason: 'achievement_only', message: stamp.hint || '该限定印章需通过成就解锁' };
+    }
     if (payByShards) {
       if ((profile.gacha.shards || 0) < stamp.priceShards) {
         return { ok: false, reason: 'not_enough_shards', message: '星尘不足，需 ' + stamp.priceShards + ' 星尘' };

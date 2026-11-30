@@ -138,10 +138,12 @@
   ];
 
   var PHOTO_STAMPS = [
-    { id: 'ST01', name: '上岸大吉', priceCoins: 400, priceShards: 40, color: '#D45745', sub: 'PASS 2026' },
-    { id: 'ST02', name: '全科高分', priceCoins: 400, priceShards: 40, color: '#D98E2B', sub: 'TOP SCORE' },
-    { id: 'ST03', name: '早睡早起', priceCoins: 400, priceShards: 40, color: '#4B8E78', sub: 'GOOD HABIT' },
-    { id: 'ST04', name: '松弛大师', priceCoins: 400, priceShards: 40, color: '#7D68A8', sub: 'CHILL FLOW' }
+    { id: 'ST01', name: '上岸大吉', source: 'shop', priceCoins: 400, priceShards: 40, color: '#D45745', sub: 'PASS 2026' },
+    { id: 'ST02', name: '全科高分', source: 'shop', priceCoins: 400, priceShards: 40, color: '#D98E2B', sub: 'TOP SCORE' },
+    { id: 'ST03', name: '早睡早起', source: 'shop', priceCoins: 400, priceShards: 40, color: '#4B8E78', sub: 'GOOD HABIT' },
+    { id: 'ST04', name: '松弛大师', source: 'shop', priceCoins: 400, priceShards: 40, color: '#7D68A8', sub: 'CHILL FLOW' },
+    { id: 'ST_GOLD', name: '三千时光', source: 'achievement', priceCoins: 0, priceShards: 0, color: '#C28B2A', sub: '3000 MIN', hint: '累计专注 3000 分钟成就解锁' },
+    { id: 'ST_MOON', name: '夜光月牙', source: 'achievement', priceCoins: 0, priceShards: 0, color: '#4A5B8C', sub: 'NIGHT OWL', hint: '凌晨 00:00~04:00 专注 ≥25m 成就解锁' }
   ];
 
   var PET_SNACK_PRICE = { coins: 80, shards: 15 };

@@ -54,7 +54,10 @@ async function runGroup1() {
 
   await test('经济总账与 SECRET_CODE_HASHES 纯哈希结构校验（无明文泄露）', () => {
     assert.equal(Catalog.WORKBENCH_THEMES.reduce((s, t) => s + t.price, 0), 3600);
-    assert.equal(Catalog.PHOTO_STAMPS.reduce((s, st) => s + st.priceCoins, 0), 1600);
+    assert.equal(Catalog.PHOTO_STAMPS.filter((st) => st.source === 'shop').reduce((s, st) => s + st.priceCoins, 0), 1600);
+    assert.ok(Catalog.getStampById('ST_GOLD'), 'ST_GOLD must be defined in PHOTO_STAMPS');
+    assert.ok(Catalog.getStampById('ST_MOON'), 'ST_MOON must be defined in PHOTO_STAMPS');
+    assert.equal(Meta.buyPhotoStamp(Catalog.migrateProfile({ coins: 9999 }), 'ST_GOLD', false).ok, false, 'Achievement stamp cannot be bought');
     assert.equal(Catalog.COMPENDIUM_MILESTONES.length, 8);
     assert.equal(Catalog.COMPENDIUM_MILESTONES.reduce((s, m) => s + m.coins, 0), 1120);
     assert.equal(Catalog.ACHIEVEMENTS.length, 18);
@@ -522,25 +525,37 @@ async function runGroup7And8() {
     app.toggleLandscapeMode(true);
     assert.equal(shell.classList.contains('is-landscape-rotated'), false);
 
-    // 进入 FOCUSING 态 -> 开启关闭挽留 + 允许切横屏
+    // 进入 FOCUSING 态 -> 开启常亮 + 允许切横屏
     await app.startFocusSessionFlow('pomodoro', 25);
     await new Promise((r) => setTimeout(r, 15));
-    assert.equal(closeRetentionCalls[closeRetentionCalls.length - 1], true);
     assert.equal(keepScreenCalls[keepScreenCalls.length - 1], true);
 
     app.toggleLandscapeMode(true);
     assert.equal(shell.classList.contains('is-landscape-rotated'), true);
 
-    // 横屏旋转态 Canvas 触控逆变换：命中台灯热区并切换 lampOn
+    // 横屏旋转态 Canvas 触控逆变换（含比例缩放）：命中台灯热区并切换 lampOn
     const lampZone = app.getRuntime().hitZones.find((z) => z.id === 'lamp');
     assert.ok(lampZone);
     const lx = lampZone.x + lampZone.w * 0.5;
     const ly = lampZone.y + lampZone.h * 0.5;
     const lampBefore = app.getProfile().desk.lampOn;
-    // rect = { left:0, top:0, right:390, width:390, height:420 } -> clientY = lx, clientX = rect.right - ly
-    doc.getElementById('studyCanvas').getBoundingClientRect = () => ({ left: 0, top: 0, right: 390, width: 390, height: 420 });
-    app.handleCanvasTap(390 - ly, lx);
+    // rect 旋转后高=clientWidth(390), 宽=clientHeight(420)
+    doc.getElementById('studyCanvas').getBoundingClientRect = () => ({ left: 0, top: 0, right: 420, width: 420, height: 390 });
+    app.handleCanvasTap(420 - ly, lx);
     assert.equal(app.getProfile().desk.lampOn, !lampBefore, 'Landscape rotated tap must hit lamp accurately');
+
+    // 首次打卡出片后触发 setCloseRetentionEnabled(true)
+    app.openPhotoModal('polaroid');
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(closeRetentionCalls[closeRetentionCalls.length - 1], true, 'First photo must enable close retention');
+
+    // 深夜守夜人跨 04:00（03:45 开学 -> 04:10 结算）必须触发 nightSessions++
+    const start0345 = new Date(2026, 5, 1, 3, 45, 0).getTime();
+    const end0410 = new Date(2026, 5, 1, 4, 10, 0).getTime();
+    const nightBefore = app.getProfile().achievements.counters.nightSessions;
+    app.getProfile().focus.activeSession = { active: true, mode: 'pomodoro', targetMinutes: 25, startedAt: start0345, lastTickAt: start0345 };
+    await app.reconcileFocusOnReturn(end0410);
+    assert.equal(app.getProfile().achievements.counters.nightSessions, nightBefore + 1, '03:45->04:10 must count as midnight watch');
 
     // 关注引导浮层单次会话最多弹出 1 次
     const fg = doc.getElementById('followGuide');
@@ -552,17 +567,18 @@ async function runGroup7And8() {
     assert.equal(fg.classList.contains('hidden'), true, 'Follow guide must show at most once per session');
 
     // 输入入口自动回竖屏
+    app.setUiMode('FOCUSING');
+    app.toggleLandscapeMode(true);
     let opened = false;
     app.openInputModalSafe(() => { opened = true; });
     assert.equal(opened, true);
     assert.equal(app.getRuntime().isLandscape, false);
 
-    // 退出 FOCUSING 态强制归位竖屏并关闭挽留
+    // 退出 FOCUSING 态强制归位竖屏
     app.toggleLandscapeMode(true);
     app.setUiMode('LOBBY');
     await new Promise((r) => setTimeout(r, 15));
     assert.equal(app.getRuntime().isLandscape, false);
-    assert.equal(closeRetentionCalls[closeRetentionCalls.length - 1], false);
 
     // reqSeq 防串台
     const nowMs = Date.now();

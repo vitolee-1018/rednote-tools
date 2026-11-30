@@ -255,6 +255,11 @@
               host.persistProfile(); renderDeskModal(); host.showToast('已选用印章「' + st.name + '」');
             });
             act.appendChild(useBtn);
+          } else if (st.source && st.source !== 'shop') {
+            var hintEl = document.createElement('div');
+            hintEl.style.cssText = 'font-size:11px;color:#9A785B;';
+            hintEl.textContent = st.hint || '成就解锁';
+            act.appendChild(hintEl);
           } else {
             var b1 = document.createElement('button');
             b1.type = 'button'; b1.className = 'btn-primary-sm'; b1.style.marginRight = '4px'; b1.textContent = '400币';
@@ -501,7 +506,7 @@
               b.type = 'button'; b.className = 'btn-primary-sm'; b.textContent = '领 +' + m.coins + '币';
               b.addEventListener('click', async function () {
                 var r = Meta.claimCompendiumMilestone(profile, m.id);
-                if (r.ok) { await host.persistProfile(); host.showToast('领取宝箱 +' + r.coins + ' 专注币！'); host.updateHudAndDots(); renderCompendiumModal(); }
+                if (r.ok) { await host.persistProfile(); host.maybeEnableCloseRetention(); host.showToast('领取宝箱 +' + r.coins + ' 专注币！'); host.updateHudAndDots(); renderCompendiumModal(); }
               });
               row.appendChild(b);
             } else {
@@ -913,10 +918,11 @@
     function renderBreakModal() {
       var profile = host.getProfile();
       var runtime = host.getRuntime();
-      var body = setupModalFrame('🎉 本轮专注完成！课间休息一下', null);
+      var st = runtime.lastSettlement || { validMin: 25, totalCoins: 50, tomatoes: 1 };
+      var titleText = st.validMin >= 25 ? '🎉 本轮专注完成！课间休息一下' : '✨ 本轮专注完成！稳稳前进了一步';
+      var body = setupModalFrame(titleText, null);
       if (!body) return;
 
-      var st = runtime.lastSettlement || { validMin: 25, totalCoins: 50, tomatoes: 1 };
       var tier = Meta.resolveStudyTier(profile.focus.totalMinutes);
 
       var summary = document.createElement('div');
@@ -979,11 +985,18 @@
       };
       btns.appendChild(mkB('📷 拍打卡照/小票', true, function () { host.openPhotoModal('polaroid'); }));
       btns.appendChild(mkB('🍅 开始下一颗番茄', false, function () { host.closeAllModals(); host.startFocusSessionFlow('pomodoro', 25); }));
+      if (runtime.canUseComment) {
+        btns.appendChild(mkB('💬 评论区招搭子', false, function () { host.handlePostBuddySnapshot(st.validMin, '来坐我旁边一起专注吧！'); }));
+      }
       btns.appendChild(mkB('🎁 去开盲盒', false, function () { host.openGachaModal(); }));
       btns.appendChild(mkB('🏠 回到大厅', false, function () {
         host.closeAllModals();
         host.setUiMode('LOBBY');
-        host.maybeShowFollowGuide();
+        if (!profile.checkin.lastClaimDate) {
+          host.openCheckinModal();
+        } else {
+          host.maybeShowFollowGuide();
+        }
       }));
       body.appendChild(btns);
     }

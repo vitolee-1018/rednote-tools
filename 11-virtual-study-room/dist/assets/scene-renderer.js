@@ -556,11 +556,27 @@
     var w3 = Math.floor((cssW - 28 - gap * 2) / 3);
     var w2 = Math.floor((cssW - 56 - gap) / 2);
 
-    for (var i = 0; i < seats.length; i += 1) {
+    for (var i = 0; i < 5; i += 1) {
       var sb = i < 3
-        ? { id: 'seat', seatIndex: i, seatData: seats[i], x: 14 + i * (w3 + gap), y: midTop, w: w3, h: row1H }
-        : { id: 'seat', seatIndex: i, seatData: seats[i], x: 28 + (i - 3) * (w2 + gap), y: midTop + row1H + 6, w: w2, h: row2H };
-      renderDeskAvatar(ctx, seats[i], sb, { coStudyActive: !!state.coStudyActive });
+        ? { id: i < seats.length ? 'seat' : 'emptySeat', seatIndex: i, seatData: seats[i] || null, x: 14 + i * (w3 + gap), y: midTop, w: w3, h: row1H }
+        : { id: i < seats.length ? 'seat' : 'emptySeat', seatIndex: i, seatData: seats[i] || null, x: 28 + (i - 3) * (w2 + gap), y: midTop + row1H + 6, w: w2, h: row2H };
+      if (sb.seatData) {
+        renderDeskAvatar(ctx, sb.seatData, sb, { coStudyActive: !!state.coStudyActive });
+      } else {
+        ctx.save();
+        ctx.fillStyle = 'rgba(255, 249, 240, 0.42)';
+        ctx.strokeStyle = 'rgba(185, 146, 104, 0.55)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([5, 4]);
+        drawRoundedRect(ctx, sb.x, sb.y, sb.w, sb.h, 14);
+        ctx.fill(); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#9C7B5E';
+        ctx.font = '600 11px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('🪑 空位 · 邀同桌', sb.x + sb.w * 0.5, sb.y + sb.h * 0.5);
+        ctx.restore();
+      }
       hitZones.push(sb);
     }
 
