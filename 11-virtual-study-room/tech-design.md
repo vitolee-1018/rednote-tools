@@ -615,7 +615,7 @@ function renderDeskAvatar(ctx, seatData, box) {
   // Layer 5: 底部真实感昵称小木牌（真人与人机样式 100% 相同）
 }
 
-// 3:4 (1080×1440) 拍立得自习打卡照导出
+// 3:4 (900×1200，对齐 sop/03) 拍立得自习打卡照导出
 function generateStudyPolaroidDataUrl(snapshot) {
   // 1. 暖奶油拍立得纸纹外框 (#FDF6EC)
   // 2. 上半 72% 绘制当前自习室 5 位同桌实景 + 窗外天色 + 主角第一人称书桌近景（多肉/台灯/桌宠）
@@ -773,3 +773,78 @@ document.addEventListener('visibilitychange', function () {
 3. **串行持久化**：所有 `Bridge.saveProfile()` 统一走 `saveChain` 串行 Promise 队列，防止并发写覆盖；绝不回退 `localStorage`。
 4. **防并发串台**：`board: 1~4` 换房轮询与 `board: 5` 学霸榜切换均挂载递增序号 `reqSeq`，丢弃过期异步返回。
 5. **切后台与番茄钟特例声明（`sop/02` 豁免）**：本作属于番茄钟伴学特例，切后台**必须立即停止全部 JS 定时器、挂起音频与释放 `setKeepScreenOn(false)`**，但专注时长采用**启动/切后台原子落盘 + 回前台/冷启动时间戳差分续算**，不因锁屏/切后台背单词而冻结学时。
+
+---
+
+## 四、 工程落地契约（存档 Schema / Zero-JS 壳 / 双海报坐标 / 测试矩阵）
+
+### 4.1 完整存档 `DEFAULT_PROFILE`（`schemaVersion: 1`）与迁移策略
+```js
+var DEFAULT_PROFILE = {
+  schemaVersion: 1,
+  coins: 0,
+  tickets: 1, // 15 秒破冰：新用户进门即赠 1 张迎新盲盒券
+  avatar: { avatarId: 0, accId: 0, petId: null, petAffinity: 0 },
+  desk: {
+    lampOn: true,
+    weather: 'morning',
+    themeId: 'TH01',
+    ownedThemes: ['TH01'],
+    ownedStamps: [],
+    selectedStamp: null,
+    slots: { lamp: 'DP01', drink: 'DP02', leftProp: null, rightProp: null },
+    flagText: '今天也要认真专注呀',
+    countdown: { title: '', targetDate: '' }
+  },
+  room: { board: 1, subRoom: 0, preferOffline: false },
+  focus: {
+    firstFocusDone: false,
+    totalMinutes: 0,
+    totalTomatoes: 0,
+    todayDate: '',
+    todayMinutes: 0,
+    todayCoinsEarned: 0,
+    todayFirstTomatoDone: false,
+    activeSession: null // { active, mode, targetMinutes, startedAt, lastTickAt }
+  },
+  checkin: {
+    round: 1, claimedCount: 0, lastClaimDate: '', lastDoubleDate: '',
+    checkedInDate: '', streakDays: 0, repairedInRound: false, lastSeenAt: 0
+  },
+  gacha: { totalPulls: 0, pitySR: 0, pitySSR: 0, shards: 0, firstPullDone: false },
+  compendium: {
+    unlockedIds: ['AV01', 'AC01', 'DP01', 'DP02'],
+    newIds: [], claimedMilestones: [], unlockedDrinks: []
+  },
+  achievements: { counters: {}, unlockedIds: [], claimedIds: [] },
+  growth: { followGuideMuted: false, redeemedCodes: [], notesPostedCount: 0, invitedBuddy: null },
+  settings: {
+    muted: false, haptic: true, musicType: 'lofi',
+    volumes: { music: 0.65, rain: 0.45, page: 0.25, fire: 0.20, clock: 0.15 },
+    landscapePref: false
+  }
+};
+
+function migrateProfile(raw) {
+  // 深度合并 DEFAULT_PROFILE（按字段递归补齐缺失 key，保留已解锁数组与历史数值，确保旧档零崩溃升级）
+  return deepMergeDefaults(DEFAULT_PROFILE, raw || {});
+}
+```
+
+### 4.2 Zero-JS 首屏可见壳（`index.html`）
+- `index.html` 头部内联首屏关键 CSS（`<style>`），正文直接渲染静态舞台壳：顶栏占位（安全区 + `今日已有 X 位同桌在学 · 开放 32 间自习室`）、`img/room-bg.jpg` 底图、默认近景书桌和底部 `🍅 开始专注` 主按钮；
+- 所有业务脚本统一 `<script defer src="./assets/..."></script>` 引入，严禁行内脚本；禁用 JS 或慢网环境下**不白屏、无布局坍塌**。
+
+### 4.3 `900 × 1200` 双海报 y 轴像素坐标预算（底部留白 ≥ 28px 零裁切）
+| 海报模板 | 逐段 y 轴像素区间（画布 `900 × 1200`） | 底部安全留白 |
+| :--- | :--- | :--- |
+| **模板 A：拍立得打卡照** | 外框边距 `36px`；`y: 36..820` 实景画面（中远景 5 同桌 + 窗外天色 + 第一人称书桌 + 右上角 `🍅 番茄达标` / 隐藏夜光印章）；`y: 840..940` 今日学习 Flag（最多 2 行截断）；`y: 955..1030` 专注分钟 + 房号 `NO.xxx` + 8 档段位 + 桌宠脚印；`y: 1055..1140` 底部口令「小红书搜「云端自习室」来和我当同桌」 | `1200 - 1140 = 60px ≥ 28px` |
+| **模板 B：热敏学习小票** | 纸张居中宽 `760px`，`y: 44..140` 店招「CLOUD STUDY RECEIPT」+ 日期/房号；`y: 155..540` 专注明细（今日学时/番茄数/获得专注币/饮品特调）；`y: 560..840` 桌宠脚印/头号学友角标 + 今日 Flag；`y: 860..1040` 条形码与鼓励签语；`y: 1060..1148` 底部口令与防伪编号 | `1200 - 1148 = 52px ≥ 28px` |
+
+### 4.4 自动化测试矩阵（`tests/app.test.js` 6 大必测分组）
+1. **静态真源校验**：`BOT_NICKNAMES.length === 200` 且全去重、`ITEMS` 精确 36 件（4 初始 + 1 Day7 + 31 盲盒 `[8N/11R/7SR/5SSR]`）、`WORKBENCH_THEMES` / `PHOTO_STAMPS` 价格与总账闭环验证。
+2. **32 房心跳与溢流熔断**：`encodeRoomHeartbeat / decodeRoomHeartbeat` `[4096, 986111]` 边界、禁用 `statusId=3`、18 分钟 TTL 过期、`selfScore` 精准排重不误删同名 `momo`、单楼达 `36` 人 / `2009` 限频自动溢流 `501~599`（0 QPS）。
+3. **专注断点续算与零倒挂**：启动/切后台 `activeSession` 恢复、`evaluateFocusProgress` 仅防负数不误杀、`free` 180 分钟 `auto_sealed`、统一 `2 币/分 + 首颗番茄 +30` 零倒挂与 `750 币/日` 硬顶验证。
+4. **盲盒双保底与统一连签**：新手首抽锁定 `DP12/DP13/DP14`、10/20/30 保底、Day 7 橘猫隔离、`markDailyStudyActivity` 同日签到+专注不双计连签。
+5. **CRC-4 同桌码与评论区快照**：6 位 Crockford Base32 编解码双向无损（含 `board/subRoom/avatar/acc/pet/weather/flag` 校验）、单字篡改必拒、评论区找搭子快照生成。
+6. **横竖屏切换与 `reqSeq` / 生命周期守卫**：`.is-landscape-rotated` / `.is-landscape-native` 状态切换、输入入口自动回竖屏、`reqSeq` 丢弃过期异步响应、`visibilitychange` 后台停表停音释放常亮。
