@@ -86,7 +86,7 @@
   }
 
   // =========================================================
-  // 1. 串行持久化（严禁回退 localStorage）
+  // 1. 串行持久化（严格仅走小红书容器 Storage）
   // =========================================================
   function persistProfile() {
     if (!Bridge || typeof Bridge.saveProfile !== 'function') return Promise.resolve(false);

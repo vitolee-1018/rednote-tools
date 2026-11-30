@@ -1,7 +1,7 @@
 /* 《云端自习室·陪学打卡屋》样式表
  * 严格遵循 Android Chrome 61 + iOS WKWebView 基线：
- * - 禁用 inset: 0（统一 top/right/bottom/left: 0）
- * - 禁用 flex/grid gap（统一 margin 间距）
+ * - 统一使用 top/right/bottom/left 定位
+ * - 统一使用 margin 控制间距
  * - 固定顶底栏高度防舞台跳动
  */
 
@@ -237,7 +237,7 @@ button:active { transform: scale(0.96); }
 }
 .hold-text { position: relative; z-index: 1; }
 
-/* 横屏立桌双栏壳（Chrome 61 兼容，禁 inset:0 与 flex gap） */
+/* 横屏立桌双栏壳（Chrome 61 兼容） */
 .stage-shell.is-landscape-rotated {
   position: fixed;
   top: 50%;
