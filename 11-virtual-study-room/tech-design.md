@@ -488,31 +488,45 @@ function resolveStudyTier(totalMinutes) { /* 8 档学霸段位(0..6000) + nextTi
 
 ---
 
-### 模块 5：零外链 Web Audio 双轨混音台（`audio-mixer.js`）
+### 模块 5：零外链 Web Audio 双轨混音台 + 桌面 ASMR 拟音（`audio-mixer.js`）
 
-**职责**：零 `.mp3/.wav` 实时合成 **Lo-Fi 电钢 / 雨夜八音盒** + **4 路自然环境白噪音**，严格处理 iOS 首次手势解锁与切后台挂起。
+**职责**：零 `.mp3/.wav` 实时合成 **Lo-Fi 电钢 / 雨夜八音盒** + **4 路自然环境白噪音** + **5 组桌面摆件 ASMR 拟音**，严格处理防掉拍、防爆音、防削波与 iOS 手势解锁恢复。
 
 ```js
-// 双轨混音节点拓扑：
-// [Music Track: 定时调度器 -> Oscillator(triangle+sine) -> Lowpass(1400Hz) -> musicGain] ──┐
-// [Rain Track:  PinkNoise BufferSource(loop) -> Lowpass(800Hz, LFO调制) -> rainGain]      ├──▶ masterGain -> ctx.destination
-// [Page Track:  随机4~9s触发 Bandpass(2400Hz) 短噪声脉冲 -> pageGain]                     │
-// [Fire Track:  BrownNoise BufferSource(loop) + 随机微爆音 -> fireGain]                   │
-// [Clock Track: 1Hz 短正弦脉冲(1800Hz, 12ms) -> clockGain]                                ┘
+const SCHEDULER_INTERVAL_MS = 100;  // 标准 Lookahead 调度间隔
+const SCHEDULE_AHEAD_SEC    = 0.35; // 前瞻写入窗口（彻底消灭 150ms 真空期掉拍）
+
+// 双轨混音节点拓扑（统一串接 DynamicsCompressorNode 防多轨叠加削波失真）：
+// [Music / Rain / Page / Fire / Clock / DeskASMR]
+//   ──▶ masterGain ──▶ DynamicsCompressorNode(threshold:-14, knee:18, ratio:4) ──▶ ctx.destination
+
+function createCrossfadedNoiseBuffer(ctx, type, durationSec) {
+  // 预生成 4 秒 Pink/Brown Noise AudioBuffer（内存 ~350KB）
+  // 对首尾 0.15s 做等功率余弦 Crossfade（cos/sin 平方和为 1），消除 loop=true 衔接咔哒爆音
+}
 
 function unlockAndApply(prefs) {
-  // 必须在 click/touchstart 回调内调用，惰性创建 AudioContext 并 resume()
-  // 预生成 4 秒无缝循环 PinkNoise / BrownNoise AudioBuffer（内存仅 ~350KB）
+  // 必须在 click/touchstart 回调内调用，惰性创建 AudioContext + DynamicsCompressorNode 并 resume()
 }
 
 function scheduleMusicBar() {
-  // Lo-Fi 模式：每拍按 Cmaj7 -> Am7 -> Fmaj7 -> G7 播放柔和高低音分解和弦（BPM=68）
-  // 八音盒模式：从五声音阶 [C5, D5, E5, G5, A5, C6] 柔和随机弹奏高音泛音
-  // 使用 setInterval(250ms) 前瞻写入 ctx.currentTime + 0.1s，避免卡顿掉拍
+  // Lo-Fi 模式：Cmaj7 -> Am7 -> Fmaj7 -> G7（BPM=68）；八音盒：五声音阶 [C5..C6]
+  // while (nextNoteTime < ctx.currentTime + SCHEDULE_AHEAD_SEC) 连续前瞻排程
+}
+
+function playDeskPropAsmr(propType) {
+  // 5 组摆件 ASMR 实时拟音：
+  // 'keyboard'(青轴机械键盘双脉冲咔嗒) / 'ice_cup'(冰块碰杯高频清脆泛音) /
+  // 'lamp'(台灯双段机械开关咔嗒) / 'hourglass'(沙漏粉噪带通缓扫) / 'calendar'(台历撕页短噪包络)
 }
 
 function suspendForBackground() {
-  // visibilitychange hidden 时立即 stop 调度定时器 + ctx.suspend()
+  // visibilitychange hidden 时立即 clearInterval 调度定时器 + ctx.suspend()
+}
+
+function resumeWithIosFallback(onNeedTapPill) {
+  // 切回前台先尝试 ctx.resume()；若 150ms 后 ctx.state === 'suspended' 且用户未静音，
+  // 回调顶部展示轻量可点胶囊「🎵 轻点恢复白噪音」，借用户点击安全解锁 iOS WKWebView 音频
 }
 ```
 
@@ -687,7 +701,9 @@ document.addEventListener('visibilitychange', function () {
   } else {
     if (profile.focus.activeSession && profile.focus.activeSession.active) {
       Bridge.setKeepScreenOn(true);
-      AudioMixer.resumeIfEnabled();
+      AudioMixer.resumeWithIosFallback(function () {
+        showTopResumeAudioPill('🎵 轻点恢复白噪音');
+      });
       reconcileFocusOnReturn(); // 宽松时间戳续算；completed / auto_sealed 时温柔结算并清空 activeSession
       startFocusUiTimer();
     }
