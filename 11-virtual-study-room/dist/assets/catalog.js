@@ -211,7 +211,7 @@
     petsPlants: { src: './assets/img/pets-plants-sheet.png', cols: 4, rows: 3, cell: 144 },
     deskProps: { src: './assets/img/desk-props-sheet.png', cols: 4, rows: 4, cell: 144 },
     badges: { src: './assets/img/study-badges.png', cols: 2, rows: 2, cell: 128 },
-    uiIcons: { src: './assets/img/ui-icons.png', cols: 4, rows: 4, cell: 96 }
+    uiIcons: { src: './assets/img/ui-icons.png', cols: 4, rows: 5, cell: 96 }
   };
 
   var AVATAR_HEAD_ANCHORS = [
@@ -292,35 +292,35 @@
   var NOTE_TEMPLATES = [
     {
       title: '今日份自习室打卡！{min}分钟达成',
-      content: '今天在 {roomNo} 号自习室安安静静专注了 {min} 分钟，听着窗外白噪音心流直接拉满。目标：{flag}。有没有一起互助打卡的搭子？我的同桌码是 {code}，快来坐我旁边！\n\n#云端自习室'
+      content: '今天在 {roomNo} 号自习室安安静静专注了 {min} 分钟，听着窗外白噪音心流直接拉满。目标：{flag}。有没有一起互助打卡的搭子？我的同桌码是 {code}，快来坐我旁边！\n\n#我的好同桌'
     },
     {
       title: '打印了一张今日学习小票🧾',
-      content: '今日累计专注 {todayMin} 分钟，段位已经升到「{tier}」啦！桌面摆上新抽到的小摆件真的超治愈，完全不想刷手机。房号 {roomNo}，欢迎来当同桌～\n\n#云端自习室'
+      content: '今日累计专注 {todayMin} 分钟，段位已经升到「{tier}」啦！桌面摆上新抽到的小摆件真的超治愈，完全不想刷手机。房号 {roomNo}，欢迎来当同桌～\n\n#我的好同桌'
     },
     {
       title: '在家也能拥有图书馆同款氛围',
-      content: '一个人学容易走神，打开这间 6 人小自习室看着旁边同桌都在认真写字，不知不觉就学完 {min} 分钟！今天立的 Flag：{flag}。\n\n#云端自习室'
+      content: '一个人学容易走神，打开这间 6 人小自习室看着旁边同桌都在认真写字，不知不觉就学完 {min} 分钟！今天立的 Flag：{flag}。\n\n#我的好同桌'
     },
     {
       title: '和我的电子桌宠一起学习第{streak}天',
-      content: '开着暖黄小台灯配雨声白噪音，专注了 {min} 分钟，感觉整个人都静下来了。今天你在学什么？评论区互相监督打卡呀！\n\n#云端自习室'
+      content: '开着暖黄小台灯配雨声白噪音，专注了 {min} 分钟，感觉整个人都静下来了。今天你在学什么？评论区互相监督打卡呀！\n\n#我的好同桌'
     },
     {
       title: '今日专注战绩：{todayMin}分钟！',
-      content: '把手机横过来当电子翻页时钟放桌角，居然一口气学了 {min} 分钟没碰手机！目标「{flag}」进度条又往前推了一截～\n\n#云端自习室'
+      content: '把手机横过来当电子翻页时钟放桌角，居然一口气学了 {min} 分钟没碰手机！目标「{flag}」进度条又往前推了一截～\n\n#我的好同桌'
     },
     {
       title: '找同桌！我在{roomNo}号房等你',
-      content: '刚刚完成一轮 {min} 分钟专注，顺便摇了一杯课间特调奖励自己。同桌码 {code}，考公/考研/期末搭子随时空降一起卷！\n\n#云端自习室'
+      content: '刚刚完成一轮 {min} 分钟专注，顺便摇了一杯课间特调奖励自己。同桌码 {code}，考公/考研/期末搭子随时空降一起卷！\n\n#我的好同桌'
     },
     {
-      title: '这间云端自习室也太好出片了',
-      content: '学完顺手拍了张 3:4 打卡照，暖呼呼的画风看着心情超好！今日累计 {todayMin} 分钟，称号「{tier}」，明天继续保持！\n\n#云端自习室'
+      title: '我的好同桌自习室也太好出片了',
+      content: '学完顺手拍了张 3:4 打卡照，暖呼呼的画风看着心情超好！今日累计 {todayMin} 分钟，称号「{tier}」，明天继续保持！\n\n#我的好同桌'
     },
     {
       title: '自律第{streak}天｜{flag}',
-      content: '不求一天突飞猛进，但求每天稳稳坐下来专注一会儿。今天拿下 {min} 分钟，给同样在努力的你送一颗星光加油✨\n\n#云端自习室'
+      content: '不求一天突飞猛进，但求每天稳稳坐下来专注一会儿。今天拿下 {min} 分钟，给同样在努力的你送一颗星光加油✨\n\n#我的好同桌'
     }
   ];
 

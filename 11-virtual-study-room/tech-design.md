@@ -1,4 +1,4 @@
-# 《云端自习室·陪学打卡屋》详细技术设计文档（Tech Design）
+# 《我的好同桌》（原云端自习室）详细技术设计文档（Tech Design）
 
 > **对应需求文档**：[design.md](./design.md) (V1.4)  
 > **运行基线**：小红书小工具离线 H5 容器（零外链、零 `.mp3/.wav`、ES2017 / Android Chrome 61 / iOS WKWebView、复用 `shared/xhs-bridge.js` & `shared/ui-icons.js`）  
@@ -146,7 +146,7 @@ var ATLAS_META = {
   petsPlants: { src: './assets/img/pets-plants-sheet.png', cols: 4, rows: 3, cell: 144 },
   deskProps:  { src: './assets/img/desk-props-sheet.png',  cols: 4, rows: 4, cell: 144 }, // 完整 16 格对应 DP01~DP16
   badges:     { src: './assets/img/study-badges.png',      cols: 2, rows: 2, cell: 128 },
-  uiIcons:    { src: './assets/img/ui-icons.png',          cols: 4, rows: 4, cell: 96  }
+  uiIcons:    { src: './assets/img/ui-icons.png',          cols: 4, rows: 5, cell: 96  }
 };
 
 // 8 位角色独立头顶锚点（避免不同发型与缩放下饰品错位）

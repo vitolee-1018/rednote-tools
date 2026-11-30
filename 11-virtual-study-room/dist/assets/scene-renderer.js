@@ -713,7 +713,7 @@
     ctx.fillText('连签 ' + (snap.streakDays || 1) + ' 天', 820, 1066);
 
     ctx.fillStyle = '#9C7E63'; ctx.font = '22px -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-    ctx.fillText('小红书搜「云端自习室」和我当同桌', 450, 1142);
+    ctx.fillText('小红书搜「我的好同桌」和我当同桌', 450, 1142);
     return canvas.toDataURL('image/jpeg', 0.90);
   }
 
@@ -739,7 +739,7 @@
     ctx.fillText('CLOUD STUDY ROOM', 450, 82);
     ctx.fillStyle = '#6E5A4B'; ctx.font = '22px -apple-system, sans-serif';
     var badgeSuffix = snap.receiptBadge ? (' · ' + snap.receiptBadge) : '';
-    ctx.fillText((snap.buildingName || '云端自习室') + ' NO.' + (snap.roomNo || 101) + badgeSuffix, 450, 134);
+    ctx.fillText((snap.buildingName || '我的好同桌') + ' NO.' + (snap.roomNo || 101) + badgeSuffix, 450, 134);
     ctx.fillStyle = '#8F7B6C'; ctx.font = '20px "Courier New", monospace';
     ctx.fillText(snap.dateTimeStr || '2026-11-30  SELF-STUDY RECEIPT', 450, 170);
 
@@ -804,7 +804,7 @@
     }
 
     ctx.fillStyle = '#8C7768'; ctx.font = '22px -apple-system, sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText('小红书搜「云端自习室」打印你的学习小票', 450, 1094);
+    ctx.fillText('小红书搜「我的好同桌」打印你的学习小票', 450, 1094);
     return canvas.toDataURL('image/jpeg', 0.90);
   }
 

@@ -11,7 +11,7 @@
 
   var Bridge = global.RednoteBridge ? global.RednoteBridge.create({
     storageKey: 'virtual_study_room_v1',
-    defaultNoteTitle: '云端自习室·陪学屋'
+    defaultNoteTitle: '我的好同桌'
   }) : null;
 
   var HEARTBEAT_WRITE_MS = 6 * 60000;
@@ -710,7 +710,7 @@
     var localDateStr = Meta.getLocalDateKey(nowMs);
     return {
       roomNo: profile.room.roomNo || 101,
-      buildingName: bInfo ? bInfo.shortName : '云端自习室',
+      buildingName: bInfo ? bInfo.shortName : '我的好同桌',
       nickname: profile.nickname || '认真学习的我',
       weather: profile.desk.weather,
       isMidnight: Meta.isMidnightWatchWindow(nowMs),

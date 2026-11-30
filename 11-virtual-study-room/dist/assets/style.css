@@ -1,4 +1,4 @@
-/* 《云端自习室·陪学打卡屋》样式表
+/* 《我的好同桌》样式表
  * 严格遵循 Android Chrome 61 + iOS WKWebView 基线：
  * - 统一使用 top/right/bottom/left 定位
  * - 统一使用 margin 控制间距
@@ -20,33 +20,40 @@ button {
 }
 button:active { transform: scale(0.94); }
 
-/* 公共水彩图标集 ui-icons.png (4x4, 96x96/格，消除廉价系统 Emoji) */
+/* 专属水彩描边图标集 ui-icons.png (4x5, 96x96/格，消除廉价系统 Emoji) */
 .wc-icon {
   display: inline-block;
   width: 18px;
   height: 18px;
   background-image: url('./img/ui-icons.png');
-  background-size: 400% 400%;
+  background-size: 400% 500%;
   background-repeat: no-repeat;
   vertical-align: middle;
   flex-shrink: 0;
 }
 .wc-icon-sm { width: 15px; height: 15px; }
 .wc-icon-lg { width: 22px; height: 22px; }
-.wc-star     { background-position: 33.333% 0%; }
-.wc-coin     { background-position: 66.666% 0%; }
-.wc-cat      { background-position: 100% 0%; }
-.wc-shop     { background-position: 33.333% 33.333%; }
-.wc-dex      { background-position: 66.666% 33.333%; }
-.wc-trophy   { background-position: 100% 33.333%; }
-.wc-camera   { background-position: 0% 66.666%; }
-.wc-gift     { background-position: 33.333% 66.666%; }
-.wc-clock    { background-position: 66.666% 66.666%; }
-.wc-medal    { background-position: 100% 66.666%; }
-.wc-calendar { background-position: 0% 100%; }
-.wc-sound    { background-position: 33.333% 100%; }
-.wc-mute     { background-position: 66.666% 100%; }
-.wc-tea      { background-position: 100% 100%; }
+.wc-coin      { background-position: 0% 0%; }
+.wc-flame     { background-position: 33.333% 0%; }
+.wc-home      { background-position: 66.666% 0%; }
+.wc-sound     { background-position: 100% 0%; }
+.wc-volume    { background-position: 0% 25%; }
+.wc-mute      { background-position: 33.333% 25%; }
+.wc-clock     { background-position: 66.666% 25%; }
+.wc-tomato    { background-position: 66.666% 25%; }
+.wc-camera    { background-position: 100% 25%; }
+.wc-shop      { background-position: 0% 50%; }
+.wc-gift      { background-position: 33.333% 50%; }
+.wc-calendar  { background-position: 66.666% 50%; }
+.wc-dex       { background-position: 100% 50%; }
+.wc-trophy    { background-position: 0% 75%; }
+.wc-ticket    { background-position: 33.333% 75%; }
+.wc-star      { background-position: 66.666% 75%; }
+.wc-tea       { background-position: 100% 75%; }
+.wc-moon      { background-position: 0% 100%; }
+.wc-landscape { background-position: 33.333% 100%; }
+.wc-snack     { background-position: 66.666% 100%; }
+.wc-receipt   { background-position: 100% 100%; }
 
 /* 轻量非遮挡粒子 Juice Sparks + 弹性回弹 */
 .juice-spark {
