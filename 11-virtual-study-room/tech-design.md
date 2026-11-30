@@ -116,6 +116,21 @@ const STUDY_TIERS = [
   { min: 3600, name: '通宵守夜人' }, { min: 6000, name: '图书馆传说' }
 ];
 
+// 图集元数据契约（cutout-grid.mjs 切图对齐，禁止单图 scatter 加载）
+var ATLAS_META = {
+  avatars:    { src: './assets/img/avatars-sheet.png',     cols: 4, rows: 4, cell: 160 },
+  petsPlants: { src: './assets/img/pets-plants-sheet.png', cols: 4, rows: 3, cell: 144 },
+  deskProps:  { src: './assets/img/desk-props-sheet.png',  cols: 4, rows: 4, cell: 144 }, // 完整 16 格对应 DP01~DP16
+  badges:     { src: './assets/img/study-badges.png',      cols: 2, rows: 2, cell: 128 },
+  uiIcons:    { src: './assets/img/ui-icons.png',          cols: 4, rows: 4, cell: 96  }
+};
+
+// 8 位角色独立头顶锚点（避免不同发型与缩放下饰品错位）
+var AVATAR_HEAD_ANCHORS = [
+  { x: 0.50, y: 0.16 }, { x: 0.50, y: 0.18 }, { x: 0.52, y: 0.17 }, { x: 0.50, y: 0.15 },
+  { x: 0.50, y: 0.18 }, { x: 0.48, y: 0.16 }, { x: 0.50, y: 0.19 }, { x: 0.50, y: 0.15 }
+];
+
 // 200 个小红书原生风格去重昵称池（绝不出现 AI/机器人/编号后缀）
 const BOT_NICKNAMES = [
   // 备考上岸 ~40个: '阿圆要上岸', '肖四背完了吗', '高数别挂我', ...
@@ -561,12 +576,22 @@ function resumeWithIosFallback(onNeedTapPill) {
 ```
 
 ```js
+// 统一图集索引绘制（DOM 端走 background-position 或离屏 Canvas 切片缓存）
+function drawAtlasCell(ctx, atlasKey, index, dx, dy, dw, dh) {
+  var meta = ATLAS_META[atlasKey];
+  var col = index % meta.cols;
+  var row = Math.floor(index / meta.cols);
+  ctx.drawImage(atlasImages[atlasKey], col * meta.cell, row * meta.cell, meta.cell, meta.cell, dx, dy, dw, dh);
+}
+
 // 零错位分层锚点绘制（同桌与主角完全复用）
-function renderDeskAvatar(container, seatData) {
-  // Layer 1: 书桌底图 & 状态气泡（专注中 / 刷题 / 喝水）
-  // Layer 2: 完整可爱角色整图 avatar_${avatarId}.png（绝不头身分离）
-  // Layer 3: 独立头顶/桌面饰品 acc_${accId}.png（固定相对百分比锚点 top:-8% / right:6%）
-  // Layer 4: 若 petFlag === 1，右下角叠加桌宠贴纸（呼吸微动画）
+function renderDeskAvatar(ctx, seatData, box) {
+  // Layer 1: 书桌底图 & 状态气泡（专注中 / 冲刺 / 喝水）；若开灯则在书桌层叠加径向暖光渐变 rgba(255, 214, 130, 0.22) + 暖色柔光滤镜
+  // Layer 2: drawAtlasCell(ctx, 'avatars', seatData.avatarId, ...) 完整角色整图（绝不头身分离）
+  // Layer 3: 分槽饰品 acc（slot: 'head' | 'desk' + { ox, oy, scale }）
+  //   - slot === 'head': 基于 AVATAR_HEAD_ANCHORS[seatData.avatarId] 叠加 { ox, oy, scale }
+  //   - slot === 'desk': 锚定在书桌桌面相对坐标
+  // Layer 4: 若 petFlag === 1，drawAtlasCell(ctx, 'petsPlants', ...) 叠加桌宠贴纸
   // Layer 5: 底部真实感昵称小木牌（真人与人机样式 100% 相同）
 }
 
