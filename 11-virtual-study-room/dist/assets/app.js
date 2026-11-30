@@ -11,7 +11,7 @@
 
   var Bridge = global.RednoteBridge ? global.RednoteBridge.create({
     storageKey: 'virtual_study_room_v1',
-    defaultNoteTitle: '云端自习室·陪学屋'
+    defaultNoteTitle: '我的好同桌'
   }) : null;
 
   var HEARTBEAT_WRITE_MS = 6 * 60000;
@@ -428,6 +428,10 @@
     profile.room.subRoom = alloc.subRoom;
     profile.room.roomNo = alloc.roomNo;
     runtime.roomMode = 'public_board';
+    var bMeta = Catalog.getBuildingByBoard ? Catalog.getBuildingByBoard(alloc.board) : null;
+    if (bMeta && bMeta.defaultWeather && !runtime.invitedBuddy) {
+      profile.desk.weather = bMeta.defaultWeather;
+    }
 
     var realUsers = RoomSync.extractActiveRealUsers(fetchRes.list || [], alloc.board, alloc.subRoom, nowMs, selfScore);
     runtime.realListCount = (fetchRes.list && fetchRes.list.length) || 0;
@@ -710,7 +714,7 @@
     var localDateStr = Meta.getLocalDateKey(nowMs);
     return {
       roomNo: profile.room.roomNo || 101,
-      buildingName: bInfo ? bInfo.shortName : '云端自习室',
+      buildingName: bInfo ? bInfo.shortName : '我的好同桌',
       nickname: profile.nickname || '认真学习的我',
       weather: profile.desk.weather,
       isMidnight: Meta.isMidnightWatchWindow(nowMs),

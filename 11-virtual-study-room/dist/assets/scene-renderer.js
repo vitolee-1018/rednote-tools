@@ -406,18 +406,32 @@
     var profile = state.profile || {};
     var desk = profile.desk || {};
     var slots = desk.slots || {};
-    var theme = Catalog ? Catalog.getThemeById(desk.themeId) : { deskTop: '#DFC3A1', deskEdge: '#C7A27A', matColor: '#F6EADB', pattern: 'wood' };
+    var theme = Catalog ? Catalog.getThemeById(desk.themeId) : { id: 'TH01', deskTop: '#DFC3A1', deskEdge: '#C7A27A', matColor: '#F6EADB', pattern: 'wood' };
+    var hasRoomBg = !!state.hasRoomBg;
+    var isDefaultWood = !desk.themeId || desk.themeId === 'TH01';
     var hitZones = [];
 
     ctx.save();
-    ctx.fillStyle = theme.deskTop;
-    drawRoundedRect(ctx, x, y, w, h, 18); ctx.fill();
-    ctx.fillStyle = theme.deskEdge;
-    ctx.fillRect(x, y + h - 8, w, 8);
+    if (!hasRoomBg) {
+      ctx.fillStyle = theme.deskTop;
+      drawRoundedRect(ctx, x, y, w, h, 18); ctx.fill();
+      ctx.fillStyle = theme.deskEdge;
+      ctx.fillRect(x, y + h - 8, w, 8);
+    }
 
-    var matX = x + w * 0.05, matY = y + h * 0.06, matW = w * 0.90, matH = h * 0.84;
-    ctx.fillStyle = theme.matColor;
-    drawRoundedRect(ctx, matX, matY, matW, matH, 12); ctx.fill();
+    if (!hasRoomBg || !isDefaultWood) {
+      var matX = x + w * 0.05, matY = y + h * 0.06, matW = w * 0.90, matH = h * 0.84;
+      ctx.save();
+      if (hasRoomBg) ctx.globalAlpha = 0.88;
+      ctx.fillStyle = theme.matColor;
+      drawRoundedRect(ctx, matX, matY, matW, matH, 12); ctx.fill();
+      if (hasRoomBg) {
+        ctx.strokeStyle = 'rgba(138, 107, 82, 0.35)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
 
     var row1Y = y + Math.round(h * 0.06);
     var row1H = Math.round(h * 0.34);
@@ -511,7 +525,8 @@
     var profile = state.profile || {};
     var boardIdx = (profile.room && (profile.room.board || profile.room.lastPublicBoard)) || 1;
     if (boardIdx < 1 || boardIdx > 4) boardIdx = 1;
-    if (roomBgLoaded[boardIdx] && roomBgImages[boardIdx]) {
+    var hasRoomBg = !!(roomBgLoaded[boardIdx] && roomBgImages[boardIdx]);
+    if (hasRoomBg) {
       ctx.drawImage(roomBgImages[boardIdx], 0, 0, cssW, cssH);
     } else {
       var bgGrad = ctx.createLinearGradient(0, 0, 0, cssH);
@@ -521,29 +536,66 @@
 
     var desk = profile.desk || {};
     var isMidnight = Meta ? Meta.isMidnightWatchWindow(state.nowMs) : false;
+    var weatherId = desk.weather || 'morning';
     var hitZones = [];
 
     var winH = Math.max(58, Math.min(72, Math.round(cssH * 0.14)));
     var winBox = { id: 'window', x: 14, y: 8, w: Math.round(cssW * 0.44), h: winH };
-    renderWindowSky(ctx, winBox.x, winBox.y, winBox.w, winBox.h, desk.weather || 'morning', isMidnight);
+    if (hasRoomBg) {
+      // 实景底图已自带窗户：仅叠轻量半透明天色/细雨/星光特效，保留点击热区
+      ctx.save();
+      drawRoundedRect(ctx, winBox.x, winBox.y, winBox.w, winBox.h, 12);
+      ctx.clip();
+      if (weatherId === 'rain') {
+        ctx.fillStyle = 'rgba(108, 142, 173, 0.22)';
+        ctx.fillRect(winBox.x, winBox.y, winBox.w, winBox.h);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+        ctx.lineWidth = 1.2;
+        for (var r = 0; r < 6; r += 1) {
+          var rx = winBox.x + 16 + r * (winBox.w / 6);
+          ctx.beginPath(); ctx.moveTo(rx, winBox.y + 8); ctx.lineTo(rx - 6, winBox.y + winBox.h - 10); ctx.stroke();
+        }
+      } else if (weatherId === 'sunset') {
+        ctx.fillStyle = 'rgba(229, 138, 109, 0.20)';
+        ctx.fillRect(winBox.x, winBox.y, winBox.w, winBox.h);
+      } else if (weatherId === 'night' || isMidnight) {
+        ctx.fillStyle = 'rgba(30, 39, 68, 0.26)';
+        ctx.fillRect(winBox.x, winBox.y, winBox.w, winBox.h);
+        ctx.fillStyle = 'rgba(255, 241, 184, 0.78)';
+        ctx.beginPath();
+        ctx.arc(winBox.x + 26, winBox.y + 18, 2, 0, Math.PI * 2);
+        ctx.arc(winBox.x + 62, winBox.y + 28, 1.5, 0, Math.PI * 2);
+        ctx.arc(winBox.x + winBox.w - 28, winBox.y + 20, 2, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = 'rgba(255, 232, 178, 0.14)';
+        ctx.fillRect(winBox.x, winBox.y, winBox.w, winBox.h);
+      }
+      ctx.restore();
+    } else {
+      renderWindowSky(ctx, winBox.x, winBox.y, winBox.w, winBox.h, weatherId, isMidnight);
+    }
     hitZones.push(winBox);
 
     var wallBox = { id: 'stickyWall', x: winBox.x + winBox.w + 10, y: 8, w: cssW - (winBox.x + winBox.w + 24), h: winH };
-    ctx.fillStyle = 'rgba(230, 198, 160, 0.85)';
-    ctx.strokeStyle = '#B99268'; ctx.lineWidth = 2;
+    ctx.save();
+    ctx.fillStyle = hasRoomBg ? 'rgba(255, 250, 240, 0.72)' : 'rgba(230, 198, 160, 0.85)';
+    ctx.strokeStyle = hasRoomBg ? 'rgba(185, 146, 104, 0.45)' : '#B99268';
+    ctx.lineWidth = hasRoomBg ? 1.2 : 2;
     drawRoundedRect(ctx, wallBox.x, wallBox.y, wallBox.w, wallBox.h, 12); ctx.fill(); ctx.stroke();
+    ctx.restore();
 
     var cd = Meta ? Meta.calcCountdownDays(desk.countdown, state.nowMs) : null;
     ctx.fillStyle = '#5E422E';
     ctx.font = 'bold 11px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
     ctx.textAlign = 'left'; ctx.textBaseline = 'top';
     if (cd) {
-      ctx.fillText('📅 距' + cd.title, wallBox.x + 10, wallBox.y + 8);
+      ctx.fillText('距' + cd.title, wallBox.x + 10, wallBox.y + 8);
       ctx.fillStyle = '#C95B42';
       ctx.font = 'bold 18px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
       ctx.fillText(cd.daysLeft + ' 天', wallBox.x + 10, wallBox.y + 28);
     } else {
-      ctx.fillText('📌 每日便利贴墙', wallBox.x + 10, wallBox.y + 8);
+      ctx.fillText('每日便利贴墙', wallBox.x + 10, wallBox.y + 8);
       ctx.fillStyle = '#7D5C43';
       ctx.font = '11px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
       var sampleNote = (state.stickyNotes && state.stickyNotes[0] && state.stickyNotes[0].text) || '今天也要认真专注呀';
@@ -552,7 +604,9 @@
     }
     hitZones.push(wallBox);
 
-    var deskH = Math.max(168, Math.min(220, Math.round(cssH * 0.40)));
+    var deskH = hasRoomBg
+      ? Math.max(156, Math.min(206, Math.round(cssH * 0.32)))
+      : Math.max(168, Math.min(220, Math.round(cssH * 0.40)));
     var midTop = winH + 16;
     var midH = Math.max(124, cssH - midTop - deskH - 14);
     var seats = Array.isArray(state.seats) ? state.seats.slice(0, 5) : [];
@@ -587,7 +641,12 @@
     }
 
     var deskBox = { x: 10, y: cssH - deskH - 6, w: cssW - 20, h: deskH };
-    var deskHits = renderForegroundDesk(ctx, deskBox, state);
+    var deskHits = renderForegroundDesk(ctx, deskBox, {
+      profile: state.profile,
+      plantStage: state.plantStage,
+      petCheering: state.petCheering,
+      hasRoomBg: hasRoomBg
+    });
     for (var hIdx = 0; hIdx < deskHits.length; hIdx += 1) hitZones.push(deskHits[hIdx]);
 
     ctx.restore();
@@ -674,20 +733,35 @@
     if (sl.rightProp) drawItemVisual(ctx, sl.rightProp, { x: 576, y: 686, w: 108, h: 96 }, {});
     drawItemVisual(ctx, sl.drink || 'DP02', { x: 700, y: 678, w: 104, h: 104 }, {});
 
-    // 右上角达标印章 / 月牙章 / 限定印章
-    ctx.save();
-    ctx.translate(744, 130); ctx.rotate(-0.14);
+    // 右上角达标手绘勋章（study-badges.png：0=番茄金章 / 1=星光加油 / 2=夜光月牙 / 3=双人共振）
+    var badgeIdx = snap.buddy ? 3 : (snap.isMidnight ? 2 : (snap.gotStamp ? 0 : 1));
+    var drewBadge = drawAtlasCell(ctx, 'badges', badgeIdx, 680, 68, 128, 128);
     var stampObj = snap.selectedStamp && Catalog ? Catalog.getStampById(snap.selectedStamp) : null;
-    ctx.strokeStyle = stampObj ? stampObj.color : (snap.isMidnight ? '#4A5B8C' : '#D45745');
-    ctx.lineWidth = 5;
-    ctx.beginPath(); ctx.arc(0, 0, 64, 0, Math.PI * 2); ctx.stroke();
-    ctx.fillStyle = ctx.strokeStyle;
-    ctx.font = 'bold 22px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(stampObj ? stampObj.name : (snap.isMidnight ? '夜光月牙' : (snap.gotStamp ? '番茄达标' : '专心打卡')), 0, -6);
-    ctx.font = 'bold 14px -apple-system, sans-serif';
-    ctx.fillText(snap.dateStr || 'TODAY', 0, 20);
-    ctx.restore();
+    if (!drewBadge || stampObj) {
+      ctx.save();
+      ctx.translate(drewBadge ? 744 : 744, drewBadge ? 228 : 130);
+      ctx.rotate(-0.14);
+      ctx.strokeStyle = stampObj ? stampObj.color : (snap.isMidnight ? '#4A5B8C' : '#D45745');
+      ctx.lineWidth = drewBadge ? 3.5 : 5;
+      if (drewBadge) {
+        ctx.fillStyle = 'rgba(255, 251, 244, 0.92)';
+        drawRoundedRect(ctx, -64, -22, 128, 44, 10);
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = ctx.strokeStyle;
+        ctx.font = 'bold 18px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(stampObj.name, 0, 0);
+      } else {
+        ctx.beginPath(); ctx.arc(0, 0, 64, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = ctx.strokeStyle;
+        ctx.font = 'bold 22px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(stampObj ? stampObj.name : (snap.isMidnight ? '夜光月牙' : (snap.gotStamp ? '番茄达标' : '专心打卡')), 0, -6);
+        ctx.font = 'bold 14px -apple-system, sans-serif';
+        ctx.fillText(snap.dateStr || 'TODAY', 0, 20);
+      }
+      ctx.restore();
+    }
     ctx.restore();
 
     ctx.fillStyle = '#4B3626';
@@ -713,7 +787,7 @@
     ctx.fillText('连签 ' + (snap.streakDays || 1) + ' 天', 820, 1066);
 
     ctx.fillStyle = '#9C7E63'; ctx.font = '22px -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-    ctx.fillText('小红书搜「云端自习室」和我当同桌', 450, 1142);
+    ctx.fillText('小红书搜「我的好同桌」和我当同桌', 450, 1142);
     return canvas.toDataURL('image/jpeg', 0.90);
   }
 
@@ -739,7 +813,7 @@
     ctx.fillText('CLOUD STUDY ROOM', 450, 82);
     ctx.fillStyle = '#6E5A4B'; ctx.font = '22px -apple-system, sans-serif';
     var badgeSuffix = snap.receiptBadge ? (' · ' + snap.receiptBadge) : '';
-    ctx.fillText((snap.buildingName || '云端自习室') + ' NO.' + (snap.roomNo || 101) + badgeSuffix, 450, 134);
+    ctx.fillText((snap.buildingName || '我的好同桌') + ' NO.' + (snap.roomNo || 101) + badgeSuffix, 450, 134);
     ctx.fillStyle = '#8F7B6C'; ctx.font = '20px "Courier New", monospace';
     ctx.fillText(snap.dateTimeStr || '2026-11-30  SELF-STUDY RECEIPT', 450, 170);
 
@@ -804,7 +878,7 @@
     }
 
     ctx.fillStyle = '#8C7768'; ctx.font = '22px -apple-system, sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText('小红书搜「云端自习室」打印你的学习小票', 450, 1094);
+    ctx.fillText('小红书搜「我的好同桌」打印你的学习小票', 450, 1094);
     return canvas.toDataURL('image/jpeg', 0.90);
   }
 

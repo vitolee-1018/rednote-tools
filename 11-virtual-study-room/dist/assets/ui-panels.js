@@ -25,12 +25,30 @@
     else if (item.category === 'deskProp') profile.desk.slots[item.slot] = item.id;
   }
 
+  function setIconText(el, iconCls, text) {
+    if (!el) return;
+    el.textContent = '';
+    if (iconCls) {
+      var ic = document.createElement('span');
+      ic.className = 'wc-icon wc-icon-sm ' + iconCls;
+      ic.style.marginRight = '5px';
+      el.appendChild(ic);
+    }
+    var txtNode = (typeof document.createTextNode === 'function')
+      ? document.createTextNode(String(text || ''))
+      : (function () { var s = document.createElement('span'); s.textContent = String(text || ''); return s; }());
+    el.appendChild(txtNode);
+  }
+
   function createPanels(host) {
     function setupModalFrame(title, tabs, activeKey, onSelect) {
       var titleEl = $('modalTitle');
       var tabsEl = $('modalTabs');
       var bodyEl = $('modalBody');
-      if (titleEl) titleEl.textContent = title || '';
+      if (titleEl) {
+        if (title && typeof title === 'object') setIconText(titleEl, title.icon, title.text);
+        else titleEl.textContent = title || '';
+      }
       if (tabsEl) {
         tabsEl.textContent = '';
         if (Array.isArray(tabs) && tabs.length) {
@@ -40,7 +58,8 @@
               var b = document.createElement('button');
               b.type = 'button';
               b.className = 'tab-btn' + (tab.key === activeKey ? ' active' : '');
-              b.textContent = tab.label;
+              if (tab.icon) setIconText(b, tab.icon, tab.label);
+              else b.textContent = tab.label;
               b.addEventListener('click', function () {
                 if (typeof onSelect === 'function') onSelect(tab.key);
               });
@@ -58,7 +77,7 @@
     function renderDeskModal() {
       var profile = host.getProfile();
       var runtime = host.getRuntime();
-      var body = setupModalFrame('🪑 我的桌搭与小卖部', [
+      var body = setupModalFrame({ icon: 'wc-shop', text: '我的桌搭与小卖部' }, [
         { key: 'avatar', label: '形象' },
         { key: 'accessory', label: '饰品' },
         { key: 'pet', label: '桌宠' },
@@ -310,7 +329,7 @@
 
     function renderGachaModal(lastResults) {
       var profile = host.getProfile();
-      var body = setupModalFrame('🎁 桌搭盲盒机', null);
+      var body = setupModalFrame({ icon: 'wc-gift', text: '桌搭盲盒机' }, null);
       if (!body) return;
 
       var cost1 = Meta.calcBlindBoxCost(profile.tickets, profile.coins, 1);
@@ -320,13 +339,13 @@
       info.className = 'card-box';
       var l1 = document.createElement('div');
       l1.style.cssText = 'font-weight:800;font-size:14px;margin-bottom:4px;';
-      l1.textContent = '🎟️ 盲盒券：' + (profile.tickets || 0) + ' 张 · 🪙 专注币：' + (profile.coins || 0) + ' · ✨ 星尘：' + (profile.gacha.shards || 0);
+      l1.textContent = '盲盒券：' + (profile.tickets || 0) + ' 张 · 专注币：' + (profile.coins || 0) + ' · 星尘：' + (profile.gacha.shards || 0);
       var l2 = document.createElement('div');
       l2.style.cssText = 'font-size:12px;color:#8A6B52;line-height:1.5;';
       var srLeft = Math.max(1, 10 - (profile.gacha.pitySR || 0));
       var ssrLeft = Math.max(1, 30 - (profile.gacha.pitySSR || 0));
       l2.textContent = (!profile.gacha.firstPullDone)
-        ? '✨ 新手迎新福利：首抽必出高颜值 SR 书桌摆件，立即可摆上书桌！'
+        ? '新手迎新福利：首抽必出高颜值 SR 书桌摆件，立即可摆上书桌！'
         : ('再抽 ' + srLeft + ' 次必出 SR 以上 · 再抽 ' + ssrLeft + ' 次必出 SSR 治愈桌宠');
       info.appendChild(l1); info.appendChild(l2);
       body.appendChild(info);
@@ -335,14 +354,12 @@
       btnRow.style.cssText = 'display:flex;margin-bottom:12px;';
       var b1 = document.createElement('button');
       b1.type = 'button'; b1.className = 'btn-primary-sm'; b1.style.cssText = 'flex:1;margin-right:8px;height:42px;';
-      b1.textContent = cost1.usedTickets > 0 ? '🎟️ 消耗 1 券开盒' : '🪙 100 币开 1 个';
+      setIconText(b1, cost1.usedTickets > 0 ? 'wc-ticket' : 'wc-coin', cost1.usedTickets > 0 ? '消耗 1 券开盒' : '100 币开 1 个');
       b1.addEventListener('click', function () { host.handlePullBlindBox(1); });
 
       var b5 = document.createElement('button');
       b5.type = 'button'; b5.className = 'btn-secondary-sm'; b5.style.cssText = 'flex:1;height:42px;';
-      b5.textContent = cost5.usedTickets > 0
-        ? ('🎁 ' + cost5.usedTickets + '券+' + cost5.needCoins + '币 五连')
-        : '🎁 450 币五连开盒';
+      setIconText(b5, 'wc-gift', cost5.usedTickets > 0 ? (cost5.usedTickets + '券+' + cost5.needCoins + '币 五连') : '450 币五连开盒');
       b5.addEventListener('click', function () { host.handlePullBlindBox(5); });
       btnRow.appendChild(b1); btnRow.appendChild(b5);
       body.appendChild(btnRow);
@@ -388,7 +405,7 @@
 
     function renderCheckinModal() {
       var profile = host.getProfile();
-      var body = setupModalFrame('📅 每日学习签到', null);
+      var body = setupModalFrame({ icon: 'wc-calendar', text: '每日学习签到' }, null);
       if (!body) return;
       var st = Meta.getCheckinStatus(profile.checkin, Date.now());
 
@@ -472,7 +489,7 @@
     function renderCompendiumModal() {
       var profile = host.getProfile();
       var runtime = host.getRuntime();
-      var body = setupModalFrame('📖 收集图鉴与成就', [
+      var body = setupModalFrame({ icon: 'wc-dex', text: '收集图鉴与成就' }, [
         { key: 'items', label: '图鉴(36)' },
         { key: 'achievements', label: '成就(18)' },
         { key: 'drinks', label: '特调(16)' }
@@ -635,7 +652,7 @@
     function renderStudyLeaderboard(res) {
       var profile = host.getProfile();
       var runtime = host.getRuntime();
-      var body = setupModalFrame('🏆 学霸时长榜', [
+      var body = setupModalFrame({ icon: 'wc-trophy', text: '学霸时长榜' }, [
         { key: 'day', label: '今日学霸' },
         { key: 'week', label: '本周巅峰' },
         { key: 'all', label: '历史巅峰' }
@@ -649,7 +666,7 @@
       tierCard.className = 'card-box';
       var t1 = document.createElement('div');
       t1.style.cssText = 'font-weight:800;font-size:15px;color:' + tier.color + ';';
-      t1.textContent = '🏅 当前段位：' + tier.name + '（累计 ' + (profile.focus.totalMinutes || 0) + ' 分钟）';
+      setIconText(t1, 'wc-trophy', '当前段位：' + tier.name + '（累计 ' + (profile.focus.totalMinutes || 0) + ' 分钟）');
       var t2 = document.createElement('div');
       t2.style.cssText = 'font-size:12px;color:#8A6B52;margin-top:4px;';
       t2.textContent = tier.comment + ' · ' + (tier.nextName ? ('距「' + tier.nextName + '」仅差 ' + tier.nextTierDiff + ' 分钟') : '已登顶图书馆传说！');
@@ -682,7 +699,7 @@
     function renderRoomModal() {
       var profile = host.getProfile();
       var runtime = host.getRuntime();
-      var body = setupModalFrame('🚪 切换自习室与同桌码', null);
+      var body = setupModalFrame({ icon: 'wc-home', text: '切换自习室与同桌码' }, null);
       if (!body) return;
 
       var bGrid = document.createElement('div');
@@ -775,7 +792,7 @@
 
     function renderAudioModal() {
       var profile = host.getProfile();
-      var body = setupModalFrame('🎵 治愈轻音乐与白噪音', null);
+      var body = setupModalFrame({ icon: 'wc-sound', text: '治愈轻音乐与白噪音' }, null);
       if (!body) return;
 
       var typeRow = document.createElement('div');
@@ -840,9 +857,9 @@
     function renderPhotoModal() {
       var profile = host.getProfile();
       var runtime = host.getRuntime();
-      var body = setupModalFrame('📷 今日自习打卡出片', [
-        { key: 'polaroid', label: '📷 治愈拍立得' },
-        { key: 'receipt', label: '🧾 热敏纸小票' }
+      var body = setupModalFrame({ icon: 'wc-camera', text: '今日自习打卡出片' }, [
+        { key: 'polaroid', icon: 'wc-camera', label: '治愈拍立得' },
+        { key: 'receipt', icon: 'wc-receipt', label: '热敏纸小票' }
       ], runtime.photoStyle, function (key) {
         runtime.photoStyle = key;
         renderPhotoModal();
@@ -919,8 +936,8 @@
       var profile = host.getProfile();
       var runtime = host.getRuntime();
       var st = runtime.lastSettlement || { validMin: 25, totalCoins: 50, tomatoes: 1 };
-      var titleText = st.validMin >= 25 ? '🎉 本轮专注完成！课间休息一下' : '✨ 本轮专注完成！稳稳前进了一步';
-      var body = setupModalFrame(titleText, null);
+      var titleText = st.validMin >= 25 ? '本轮专注完成！课间休息一下' : '本轮专注完成！稳稳前进了一步';
+      var body = setupModalFrame({ icon: st.validMin >= 25 ? 'wc-tomato' : 'wc-star', text: titleText }, null);
       if (!body) return;
 
       var tier = Meta.resolveStudyTier(profile.focus.totalMinutes);
@@ -929,7 +946,7 @@
       summary.className = 'card-box';
       var s1 = document.createElement('div');
       s1.style.cssText = 'font-size:18px;font-weight:800;color:#C95B42;margin-bottom:4px;';
-      s1.textContent = '🍅 专注 ' + st.validMin + ' 分钟 · 获赠 +' + (st.totalCoins || st.coins || 0) + ' 专注币';
+      setIconText(s1, 'wc-tomato', '专注 ' + st.validMin + ' 分钟 · 获赠 +' + (st.totalCoins || st.coins || 0) + ' 专注币');
       var s2 = document.createElement('div');
       s2.style.cssText = 'font-size:12px;color:#8A6B52;';
       s2.textContent = tier.nextName
@@ -940,7 +957,7 @@
         var cdLine = document.createElement('div');
         cdLine.id = 'breakCountdownText';
         cdLine.style.cssText = 'font-size:12px;color:#5E8E5C;font-weight:700;margin-top:6px;';
-        cdLine.textContent = '☕ 课间休息倒计时：' + Math.ceil((runtime.breakRemainSec || 300) / 60) + ' 分钟（可随时跳过）';
+        setIconText(cdLine, 'wc-tea', '课间休息倒计时：' + Math.ceil((runtime.breakRemainSec || 300) / 60) + ' 分钟（可随时跳过）');
         summary.appendChild(cdLine);
       }
       body.appendChild(summary);
@@ -951,7 +968,7 @@
         if (!runtime.lastBreakDrink) {
           var shakeBtn = document.createElement('button');
           shakeBtn.type = 'button'; shakeBtn.className = 'btn-primary-sm'; shakeBtn.style.width = '100%';
-          shakeBtn.textContent = '🧋 免费摇一杯课间特调';
+          setIconText(shakeBtn, 'wc-tea', '免费摇一杯课间特调');
           shakeBtn.addEventListener('click', async function () {
             AudioMixer.playShakeDrink();
             AudioMixer.triggerHaptic('medium');
@@ -966,7 +983,7 @@
         } else {
           var dr = runtime.lastBreakDrink;
           var dt = document.createElement('div'); dt.style.cssText = 'font-weight:800;font-size:14px;color:#5B3E2B;';
-          dt.textContent = '🧋 今日特调：' + dr.drinkName + (dr.isNew ? ' [NEW · 已收录小册]' : '');
+          setIconText(dt, 'wc-tea', '今日特调：' + dr.drinkName + (dr.isNew ? ' [NEW · 已收录小册]' : ''));
           var dn = document.createElement('div'); dn.style.cssText = 'font-size:12px;color:#8A6B52;margin-top:4px;';
           dn.textContent = dr.drink.note;
           drinkBox.appendChild(dt); drinkBox.appendChild(dn);
@@ -976,20 +993,20 @@
 
       var btns = document.createElement('div');
       btns.className = 'action-4-row';
-      var mkB = function (txt, hl, fn) {
+      var mkB = function (iconCls, txt, hl, fn) {
         var b = document.createElement('button');
         b.type = 'button'; b.className = 'action-4-btn' + (hl ? ' highlight' : '');
-        b.textContent = txt;
+        setIconText(b, iconCls, txt);
         b.addEventListener('click', fn);
         return b;
       };
-      btns.appendChild(mkB('📷 拍打卡照/小票', true, function () { host.openPhotoModal('polaroid'); }));
-      btns.appendChild(mkB('🍅 开始下一颗番茄', false, function () { host.closeAllModals(); host.startFocusSessionFlow('pomodoro', 25); }));
+      btns.appendChild(mkB('wc-camera', '拍打卡照/小票', true, function () { host.openPhotoModal('polaroid'); }));
+      btns.appendChild(mkB('wc-tomato', '开始下一颗番茄', false, function () { host.closeAllModals(); host.startFocusSessionFlow('pomodoro', 25); }));
       if (runtime.canUseComment) {
-        btns.appendChild(mkB('💬 评论区招搭子', false, function () { host.handlePostBuddySnapshot(st.validMin, '来坐我旁边一起专注吧！'); }));
+        btns.appendChild(mkB('wc-star', '评论区招搭子', false, function () { host.handlePostBuddySnapshot(st.validMin, '来坐我旁边一起专注吧！'); }));
       }
-      btns.appendChild(mkB('🎁 去开盲盒', false, function () { host.openGachaModal(); }));
-      var homeBtn = mkB('🏠 回到大厅', false, function () {
+      btns.appendChild(mkB('wc-gift', '去开盲盒', false, function () { host.openGachaModal(); }));
+      var homeBtn = mkB('wc-home', '回到大厅', false, function () {
         host.closeAllModals();
         host.setUiMode('LOBBY');
         if (!profile.checkin.lastClaimDate) {
@@ -1007,12 +1024,12 @@
 
     function renderFlagModal() {
       var profile = host.getProfile();
-      var body = setupModalFrame('📝 学习 Flag 与目标倒数牌', null);
+      var body = setupModalFrame({ icon: 'wc-calendar', text: '学习 Flag 与目标倒数牌' }, null);
       if (!body) return;
 
       var c1 = document.createElement('div'); c1.className = 'card-box';
       var l1 = document.createElement('div'); l1.style.cssText = 'font-weight:800;font-size:13px;margin-bottom:6px;';
-      l1.textContent = '📝 我的今日学习 Flag（同步印在打卡照与便利贴墙）';
+      l1.textContent = '我的今日学习 Flag（同步印在打卡照与便利贴墙）';
       var flagInput = document.createElement('input');
       flagInput.type = 'text'; flagInput.className = 'text-input'; flagInput.maxLength = 24;
       flagInput.value = profile.desk.flagText || '';
@@ -1021,7 +1038,7 @@
 
       var c2 = document.createElement('div'); c2.className = 'card-box';
       var l2 = document.createElement('div'); l2.style.cssText = 'font-weight:800;font-size:13px;margin-bottom:6px;';
-      l2.textContent = '📅 目标倒数翻页立牌（最多 8 字，如「考研初试」）';
+      l2.textContent = '目标倒数翻页立牌（最多 8 字，如「考研初试」）';
       var cdTitle = document.createElement('input');
       cdTitle.type = 'text'; cdTitle.className = 'text-input'; cdTitle.maxLength = 8;
       cdTitle.placeholder = '输入考试或目标名（最多8字）';
@@ -1053,7 +1070,7 @@
 
     function renderStickyModal() {
       var profile = host.getProfile();
-      var body = setupModalFrame('📌 今日自习室便利贴墙', null);
+      var body = setupModalFrame({ icon: 'wc-calendar', text: '今日自习室便利贴墙' }, null);
       if (!body) return;
       var bj = RoomSync.getBeijingParts(Date.now());
       var notes = RoomSync.getDailyStickyNotes(bj.dateKey, profile.desk.flagText);

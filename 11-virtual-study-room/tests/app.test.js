@@ -402,7 +402,7 @@ async function runGroup7And8() {
         min: 25, todayMin: 50, roomNo: 102, flag: '高数刷完两章', code: 'K7M3P9', tier: '番茄达人', streak: 7
       });
       assert.ok(note.title.length <= 20);
-      assert.ok(note.content.endsWith('\n\n#云端自习室'));
+      assert.ok(note.content.endsWith('\n\n#我的好同桌'));
       assert.ok(!/\{[a-zA-Z]+\}/.test(note.title + note.content));
     }
   });

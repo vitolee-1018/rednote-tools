@@ -1,4 +1,4 @@
-# 《云端自习室·陪学打卡屋》详细技术设计文档（Tech Design）
+# 《我的好同桌》（原云端自习室）详细技术设计文档（Tech Design）
 
 > **对应需求文档**：[design.md](./design.md) (V1.4)  
 > **运行基线**：小红书小工具离线 H5 容器（零外链、零 `.mp3/.wav`、ES2017 / Android Chrome 61 / iOS WKWebView、复用 `shared/xhs-bridge.js` & `shared/ui-icons.js`）  
@@ -146,7 +146,7 @@ var ATLAS_META = {
   petsPlants: { src: './assets/img/pets-plants-sheet.png', cols: 4, rows: 3, cell: 144 },
   deskProps:  { src: './assets/img/desk-props-sheet.png',  cols: 4, rows: 4, cell: 144 }, // 完整 16 格对应 DP01~DP16
   badges:     { src: './assets/img/study-badges.png',      cols: 2, rows: 2, cell: 128 },
-  uiIcons:    { src: './assets/img/ui-icons.png',          cols: 4, rows: 4, cell: 96  }
+  uiIcons:    { src: './assets/img/ui-icons.png',          cols: 4, rows: 5, cell: 96  }
 };
 
 // 8 位角色独立头顶锚点（避免不同发型与缩放下饰品错位）
@@ -926,7 +926,7 @@ function renderForegroundDesk(ctx, deskProfile, avatarProfile) {
 // - 功能按钮（save/share/note/trophy/camera/comment/book/volume/mute/close/sparkles 等）：统一走 RednoteIcons.hydrate()，缺失基础线条图标优先沉淀至 shared/ui-icons.js；
 // - 货币/签到/勋章：走自研描边水粉图集或确认画风后复用 shared/art/watercolor/ui-icons.png。
 
-// 3:4 (900×1200，对齐 sop/03) 双风格出片母版（共享保存相册/分享卡片/一键发笔记 \n\n#云端自习室/评论区招搭子）
+// 3:4 (900×1200，对齐 sop/03) 双风格出片母版（共享保存相册/分享卡片/一键发笔记 \n\n#我的好同桌/评论区招搭子）
 function generateStudyPolaroidDataUrl(snapshot) {
   // 模板 A：治愈拍立得（900×1200），含同桌/双人共振合拍 + 窗景 + 6 槽书桌 + 倒数牌 + 达标金章/月牙章 + 同桌码
   // return canvas.toDataURL('image/jpeg', 0.90);
@@ -952,7 +952,7 @@ const ROOM_POLL_READ_MS  = 60000;     // 每 60 秒只读拉一次 getRankList�
 
 var Bridge = window.RednoteBridge.create({
   storageKey: 'virtual_study_room_v1',
-  defaultNoteTitle: '云端自习室·陪学屋'
+  defaultNoteTitle: '我的好同桌'
 });
 
 // 触感反馈 60ms 节流（独立读取 profile.settings.haptic，与音频 muted 完全解耦）
@@ -1447,8 +1447,8 @@ function migrateProfile(raw) {
 ### 4.3 `900 × 1200` 双海报 y 轴像素坐标预算（底部留白 ≥ 28px 零裁切）
 | 海报模板 | 逐段 y 轴像素区间（画布 `900 × 1200`） | 底部安全留白 |
 | :--- | :--- | :--- |
-| **模板 A：治愈拍立得（`900 × 1200`）** | `y: 0~40` 奶油纸纹顶边距 `#FDF6EC`；`y: 40~820` 圆角实景画面（同桌/双人合拍 + 窗景 + 6 槽书桌 + 左上倒数牌 + 右上 `(700, 68)` 达标金章/月牙章）；`y: 840~920` 手写体 Flag（最多 2 行省略截断）+ 房号 `NO.101`；`y: 930~1020` 本次时长 / 今日累计 / 8 档段位徽章；`y: 1035~1125` 双人合拍注记或 6 位同桌码展示条；`y: 1140~1172` 自然口令「小红书搜「云端自习室」和我当同桌」 | `1200 - 1172 = 28px ≥ 28px` |
-| **模板 B：热敏纸学习小票（`900 × 1200`，100% Canvas 2D 零图片）** | `y: 0~56` 柔灰桌面底 + 锯齿热敏纸顶边（左右留白 `75px`，纸宽 `750px`）；`y: 56~210` 店招 `CLOUD STUDY ROOM` + 房号楼名 + 右角标（如暗号C解锁「头号学友」）+ 日期时间戳 + 虚线；`y: 220~680` 定高 6 行消费明细（深度专注时长、收获番茄数、伴学白噪音、桌面互动次数、桌宠陪伴、战胜拖延症 `×1`）；`y: 695~835` 今日总计大字 + 自定义目标倒数行（如「距考研初试 23 天」）+ 网感学霸人设标签 + 单行截断 Flag；`y: 850~1030` 装饰条形码 + 右侧限定日期印章 + 桌宠脚印签名；`y: 1045~1145`（锯齿纸底至 `1165`）「小红书搜「云端自习室」打印你的学习小票」 | `1200 - 1165 = 35px ≥ 28px` |
+| **模板 A：治愈拍立得（`900 × 1200`）** | `y: 0~40` 奶油纸纹顶边距 `#FDF6EC`；`y: 40~820` 圆角实景画面（同桌/双人合拍 + 窗景 + 6 槽书桌 + 左上倒数牌 + 右上 `(700, 68)` 达标金章/月牙章）；`y: 840~920` 手写体 Flag（最多 2 行省略截断）+ 房号 `NO.101`；`y: 930~1020` 本次时长 / 今日累计 / 8 档段位徽章；`y: 1035~1125` 双人合拍注记或 6 位同桌码展示条；`y: 1140~1172` 自然口令「小红书搜「我的好同桌」和我当同桌」 | `1200 - 1172 = 28px ≥ 28px` |
+| **模板 B：热敏纸学习小票（`900 × 1200`，100% Canvas 2D 零图片）** | `y: 0~56` 柔灰桌面底 + 锯齿热敏纸顶边（左右留白 `75px`，纸宽 `750px`）；`y: 56~210` 店招 `CLOUD STUDY ROOM` + 房号楼名 + 右角标（如暗号C解锁「头号学友」）+ 日期时间戳 + 虚线；`y: 220~680` 定高 6 行消费明细（深度专注时长、收获番茄数、伴学白噪音、桌面互动次数、桌宠陪伴、战胜拖延症 `×1`）；`y: 695~835` 今日总计大字 + 自定义目标倒数行（如「距考研初试 23 天」）+ 网感学霸人设标签 + 单行截断 Flag；`y: 850~1030` 装饰条形码 + 右侧限定日期印章 + 桌宠脚印签名；`y: 1045~1145`（锯齿纸底至 `1165`）「小红书搜「我的好同桌」打印你的学习小票」 | `1200 - 1165 = 35px ≥ 28px` |
 
 ### 4.4 自动化测试矩阵（`tests/app.test.js` 8 大必测分组，一步覆盖 `sop/04` 回归门禁）
 1. **静态真源校验**：`BOT_NICKNAMES.length === 200` 且全去重、`ITEMS` 精确 36 件（4 初始 + 1 Day7 + 31 盲盒 `[8N/11R/9SR/3SSR]`）、`WORKBENCH_THEMES` / `PHOTO_STAMPS` 价格与总账闭环验证、`SECRET_CODE_HASHES` 无明文且加盐归一化正确。
@@ -1457,5 +1457,5 @@ function migrateProfile(raw) {
 4. **盲盒双保底、隔离兑换与混合扣费**：新手首抽锁定 `DP12/DP13/DP14`、10/20/30 保底、5 连抽即时入库不吞星尘、`calcBlindBoxCost` 券+90币混扣、`exchangeByShards` 严格拦截 `PT01` 与初始 4 件。
 5. **签到推轮、本地日口径与补签状态机**：`normalizeCheckinCycle` Day 7 同日不推轮（保障纯币日双倍/券猫日 `+40`）、跨日推进轮次、`markDailyStudyActivity` 本地 `YYYY-MM-DD` 同日不双计、`repairStreakByShare` 双入口态与 `brokenDays <= 3` 限制、`lastSeenAt` 回拨冻结。
 6. **CRC-5 同桌码、评论区快照与存档迁移**：6 位 Crockford Base32 编解码双向无损（含 `board/subRoom/avatar/acc/pet/weather/seed/crc5` 与 5xx 映射）、单字篡改 100% 必拒、评论区找搭子快照（含 `sl` / `msg` / `flag`）生成与解析、`deepMergeDefaults` 类型防护（拦截 `null`/`NaN` 脏值）与保留数组/`petAffinity` 字典。
-7. **音震解耦、结算四动作与容器降级**：`triggerHaptic` 60ms 节流且与 `muted` 解耦、`applyCrossfadeLoop` 精确截断无爆音、`Bridge.onRankAvailabilityChange(false)` 隐藏 `[🏆 学霸榜]`、`<9.53` 分享降级、`postResultNote` 占位符/`<=20` 字标题/`\n\n#云端自习室` 校验、`900×1200` 双海报极端满文 y 轴底部留白 `>= 28px`。
+7. **音震解耦、结算四动作与容器降级**：`triggerHaptic` 60ms 节流且与 `muted` 解耦、`applyCrossfadeLoop` 精确截断无爆音、`Bridge.onRankAvailabilityChange(false)` 隐藏 `[🏆 学霸榜]`、`<9.53` 分享降级、`postResultNote` 占位符/`<=20` 字标题/`\n\n#我的好同桌` 校验、`900×1200` 双海报极端满文 y 轴底部留白 `>= 28px`。
 8. **横竖屏状态机、`reqSeq` 与生命周期守卫**：横屏仅限 `FOCUSING` 态生效（退出强制归位竖屏）、输入入口自动回竖屏、`roomReqSeq` / `rankReqSeq` 丢弃过期异步响应、`handleForegroundResume` 防重入且先 `await reconcileFocusOnReturn` 再重启计时、`clearAllTimers` 全量清理。

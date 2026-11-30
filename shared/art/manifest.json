@@ -28,9 +28,6 @@
     "06-cat-dessert-shop": [
       { "src": "watercolor/ui-icons.png", "dest": "img/ui-icons.png" },
       { "src": "watercolor/locks.png", "dest": "img/locks.png" }
-    ],
-    "11-virtual-study-room": [
-      { "src": "watercolor/ui-icons.png", "dest": "img/ui-icons.png" }
     ]
   }
 }
