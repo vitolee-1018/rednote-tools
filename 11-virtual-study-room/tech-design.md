@@ -457,33 +457,53 @@ function settleFocusSession(focusProfile, elapsedMin, isFullPomodoro, targetMinu
 **职责**：100% 严格按 `sop/systems/01~06` 标准实现纯函数状态机，直接供 Node 单测验证。
 
 ```js
-// 1) 01 签到系统（首轮 510 币等价 / 循环 680 币等价 + 点击分享即生效双倍/补签 + 防时间回拨）
-// round===1 Day7 发放专属 SSR 橘猫团子 PT01（不进盲盒池）；Day7 双倍不重发猫，改为补 +80 币
+// 1) 01 签到系统 & 单一连签口径 markDailyStudyActivity（基础签到与 ≥5m 专注共用，同日不双计）
+function markDailyStudyActivity(checkin, dateKey) {
+  if (checkin.checkedInDate === dateKey) return false; // 同一天已推进过，绝不双计
+  checkin.checkedInDate = dateKey;
+  checkin.streakDays = (checkin.streakDays || 0) + 1;
+  return true;
+}
 function getCheckinStatus(checkin, nowMs) { /* 校验 lastSeenAt 回拨 > 1h 冻结；计算 targetDay 与断签状态 */ }
-function claimDailyCheckin(checkin, nowMs) { /* 幂等校验 lastClaimDate !== today；Day 7 满轮次+1 */ }
+function claimDailyCheckin(checkin, nowMs) { /* 幂等校验 lastClaimDate !== today；调用 markDailyStudyActivity；Day 7 满轮次+1 */ }
 function claimDoubleByShare(checkin, nowMs) { /* 校验 lastDoubleDate !== today，Day 7 首轮补 +80 币 */ }
 function repairStreakByShare(checkin, nowMs) { /* 每轮限 1 次 repairedInRound，点击分享即延续 streakDays */ }
 
-// 2) 04 抽卡盲盒系统（仅抽 31 件常驻池 [8N/11R/7SR/5SSR]，新手首抽必出 SR + 10/20/30 保底 + 5 倍碎片自选）
-function pullOneBlindBox(gacha, ownedIds, rng) {
+// 2) 04 抽卡盲盒系统（隔离初始4件与Day7橘猫；新手首抽锁定 DP12/DP13/DP14；全集齐后转星尘引导小卖部）
+function pullOneBlindBox(gacha, unlockedIds, poolItems, rng) {
   var rarity = 'N';
+  var forcePoolIds = null;
   if (!gacha.firstPullDone) {
-    rarity = 'SR'; // 新手首抽必出高颜值 SR，立刻种草！
+    rarity = 'SR';
+    forcePoolIds = ['DP12', 'DP13', 'DP14']; // 新手迎新首抽锁定高颜值桌搭摆件
     gacha.firstPullDone = true;
+    gacha.pitySR = 0;
+    gacha.pitySSR += 1;
   } else if (gacha.pitySSR >= 29) {
     rarity = 'SSR';
-  } else if (gacha.pitySR >= 9) {
-    var ssrProb = Math.min(1, 0.02 + Math.max(0, gacha.pitySSR - 19) * 0.03);
-    rarity = rng() < ssrProb ? 'SSR' : 'SR';
+    gacha.pitySSR = 0;
+    gacha.pitySR = 0;
   } else {
     var pSSR = Math.min(1, 0.02 + Math.max(0, gacha.pitySSR - 19) * 0.03);
-    var r = rng();
-    if (r < pSSR) rarity = 'SSR';
-    else if (r < pSSR + 0.10) rarity = 'SR';
-    else if (r < pSSR + 0.10 + (1 - pSSR - 0.10) * (28 / 88)) rarity = 'R';
-    else rarity = 'N';
+    if (gacha.pitySR >= 9) {
+      rarity = rng() < pSSR ? 'SSR' : 'SR';
+    } else {
+      var pSR = Math.min(0.10, Math.max(0, 1 - pSSR));
+      var rem = Math.max(0, 1 - pSSR - pSR);
+      var pR = rem * (28 / 88);
+      var r = rng();
+      if (r < pSSR) rarity = 'SSR';
+      else if (r < pSSR + pSR) rarity = 'SR';
+      else if (r < pSSR + pSR + pR) rarity = 'R';
+      else rarity = 'N';
+    }
+    if (rarity === 'SSR') { gacha.pitySSR = 0; gacha.pitySR = 0; }
+    else if (rarity === 'SR') { gacha.pitySR = 0; gacha.pitySSR += 1; }
+    else { gacha.pitySR += 1; gacha.pitySSR += 1; }
   }
-  // 计数器重置 + 未拥有物品权重 ×3 选物 + 重复自动拆解为星尘碎片(1/3/10/30)
+  gacha.totalPulls += 1;
+  // 按 forcePoolIds 或 rarity 从 poolItems(31件，不含初始4件与Day7橘猫) 按 未拥有×3 / 已拥有×1 抽选
+  // 全池集齐后重复件正常转星尘(1/3/10/30)并引导前往「小卖部」兑换限定印章与桌宠零食罐
 }
 function exchangeByShards(gacha, ownedIds, itemId) { /* 5倍碎片价格自选未解锁物品 */ }
 
