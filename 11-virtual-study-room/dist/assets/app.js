@@ -428,6 +428,10 @@
     profile.room.subRoom = alloc.subRoom;
     profile.room.roomNo = alloc.roomNo;
     runtime.roomMode = 'public_board';
+    var bMeta = Catalog.getBuildingByBoard ? Catalog.getBuildingByBoard(alloc.board) : null;
+    if (bMeta && bMeta.defaultWeather && !runtime.invitedBuddy) {
+      profile.desk.weather = bMeta.defaultWeather;
+    }
 
     var realUsers = RoomSync.extractActiveRealUsers(fetchRes.list || [], alloc.board, alloc.subRoom, nowMs, selfScore);
     runtime.realListCount = (fetchRes.list && fetchRes.list.length) || 0;
