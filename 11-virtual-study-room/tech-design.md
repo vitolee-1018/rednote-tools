@@ -259,8 +259,9 @@ function resolveRoomOrInviteInput(rawInput) {
 }
 
 // 过滤某栋楼拉回来的 getRankList，筛出指定 subRoom 的当前在座真人（仅用 selfScore 精确跳过 1 条）
-function extractActiveRealUsers(rankList, subRoom, nowMs, selfScore) {
-  var curTick = getBeijingParts(nowMs).tick6;
+function extractActiveRealUsers(rankList, board, subRoom, nowMs, selfScore) {
+  var bj = getBeijingParts(nowMs);
+  var curTick = bj.tick6;
   var active = [];
   var skippedSelf = false;
   for (var i = 0; i < (rankList || []).length; i++) {
@@ -387,21 +388,22 @@ function composeRoomSeats(roomNo, realUsers, botPoolState, invitedBuddy, nowMs) 
     botPoolState.usedToday = {};
   }
   var companions = [];
-  var usedNames = Object.assign({}, botPoolState.usedToday);
+  var activeSeatNames = {}; // 仅记录当前在座成员（invitedBuddy + realUsers + 在座人机），绝不混入历史 usedToday
   if (invitedBuddy) {
     companions.push(invitedBuddy);
-    usedNames[invitedBuddy.nickname] = true;
+    activeSeatNames[invitedBuddy.nickname] = true;
   }
   for (var i = 0; i < realUsers.length && companions.length < 5; i++) {
-    if (usedNames[realUsers[i].nickname]) continue; // 避免同桌码好友与公房真人同框重复
+    // 仅跳过与 0 号位专属同桌重名者，绝不因历史人机名或同房同名真人（如两位 momo）而误删真人
+    if (invitedBuddy && realUsers[i].nickname === invitedBuddy.nickname) continue;
     companions.push(realUsers[i]);
-    usedNames[realUsers[i].nickname] = true;
+    activeSeatNames[realUsers[i].nickname] = true;
   }
-  // 真人不足目标人数时，由 200 昵称人机平滑补位（去重昵称并回写 botPoolState.usedToday）
+  // 真人不足目标人数时，由 200 昵称人机平滑补位：复用当前活跃人机避重 activeSeatNames，仅生成全新人机时查重 botPoolState.usedToday
   while (companions.length < neededCompanions) {
-    var bot = pickOrSpawnBot(botPoolState, usedNames, roomNo, bj.dateKey, nowMs);
+    var bot = pickOrSpawnBot(botPoolState, activeSeatNames, botPoolState.usedToday, roomNo, bj.dateKey, nowMs);
     companions.push(bot);
-    usedNames[bot.nickname] = true;
+    activeSeatNames[bot.nickname] = true;
     botPoolState.usedToday[bot.nickname] = true;
   }
   return {
@@ -432,14 +434,14 @@ function calcTodayStudyStats(nowMs, realListCount) {
   };
 }
 
-// 6 位 Crockford Base32 同桌邀请码（30 bits：board(2b) | subRoom(3b) | avatar(3b) | acc(3b) | pet(3b) | weather(2b) | seed(10b) | crc4(4b)）
-// - CRC-4 校验将随机输错误通过率从 25% 降至 6.25%，全程使用 32-bit 位运算（兼容 Chrome 61，禁用 BigInt）；
+// 6 位 Crockford Base32 同桌邀请码（30 bits：board(2b) | subRoom(3b) | avatar(3b) | acc(3b) | pet(3b) | weather(2b) | seed(9b) | crc5(5b)）
+// - 标准 LFSR CRC-5（多项式 x^5 + x^2 + 1 = 0x05），对任何 <= 5 bit 突发错误 100% 检出（单字符篡改 100% 必拒），全程 32-bit 位运算兼容 Chrome 61；
 // - boardBits = clampInt((board || 1) - 1, 0, 3)（解码 +1 还原 1~4，杜绝 board=4 溢出成 0）；
 // - 5xx 静音房发码约定：处于 overflow_ai (board===0) 时回退编码默认/最近公房 (lastPublicBoard || 1, (subRoom || 0) % 8)；
 //   好友输码/扫码加入时，无论当前公房是否溢流，均直接在当前房锁定 0 号专属位还原对方形象/桌宠/天气；
 // - petBits(3b) 严格区分无桌宠与 PT01：0=null, 1='PT01', 2='PT02', 3='PT03', 4='PT04'；
 // - weatherBits(2b)：0..3 对应 ['morning', 'rain', 'sunset', 'night']；
-// - seed(10b) 语义定义：BOT_NICKNAMES[seed % 200] 生成同桌码展示昵称（0 号位显示「同桌邀请 · xxx」），seed >> 8 映射默认心情/桌搭；
+// - seed(9b, 0..511) 语义定义：BOT_NICKNAMES[seed % 200] 生成同桌码展示昵称（0 号位显示「同桌邀请 · xxx」），(seed >> 7) & 3 映射默认心情/桌搭；
 // - 桌宠跨通道一致性约定：公房排行榜位图受 12-bit 限制，petFlag===1 时统一用 PT01 展示；
 //   通过「6 位同桌码」或「评论区快照」加入的 0 号专属同桌位，精确还原对方 4 只桌宠之一（3-bit pet）。
 const INVITE_B32_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
@@ -451,15 +453,15 @@ function clampInt(val, min, max) {
   return Math.max(min, Math.min(max, n));
 }
 
-function calcCrc4(payload26) {
+function calcCrc5(payload25) {
   var crc = 0;
-  for (var i = 25; i >= 0; i--) {
-    var bit = (payload26 >>> i) & 1;
-    var msb = (crc >>> 3) & 1;
-    crc = ((crc << 1) | bit) & 15;
-    if (msb) crc ^= 0x3; // x^4 + x + 1
+  for (var i = 24; i >= 0; i--) {
+    var bit = (payload25 >>> i) & 1;
+    var msb = (crc >>> 4) & 1;
+    crc = ((crc << 1) | bit) & 31;
+    if (msb) crc ^= 0x05; // x^5 + x^2 + 1
   }
-  return crc & 15;
+  return crc & 31;
 }
 
 function encodeBuddyInviteCode(data) {
@@ -472,18 +474,18 @@ function encodeBuddyInviteCode(data) {
   var petBits     = clampInt(petIdx >= 0 ? petIdx : 0, 0, 4);
   var weatherIdx  = INVITE_WEATHERS.indexOf(data.weather || 'morning');
   var weatherBits = clampInt(weatherIdx >= 0 ? weatherIdx : 0, 0, 3);
-  var seedBits    = clampInt(data.seed, 0, 1023);
+  var seedBits    = clampInt(data.seed, 0, 511);
 
-  var payload26 = (
-    (boardBits << 24) |
-    (subRoomBits << 21) |
-    (avatarBits << 18) |
-    (accBits << 15) |
-    (petBits << 12) |
-    (weatherBits << 10) |
+  var payload25 = (
+    (boardBits << 23) |
+    (subRoomBits << 20) |
+    (avatarBits << 17) |
+    (accBits << 14) |
+    (petBits << 11) |
+    (weatherBits << 9) |
     seedBits
   ) >>> 0;
-  var packed30 = ((payload26 << 4) | calcCrc4(payload26)) >>> 0;
+  var packed30 = ((payload25 << 5) | calcCrc5(payload25)) >>> 0;
   var code = '';
   for (var i = 0; i < 6; i++) {
     code += INVITE_B32_ALPHABET.charAt((packed30 >>> (25 - i * 5)) & 31);
@@ -502,24 +504,24 @@ function decodeBuddyInviteCode(rawCode) {
     if (idx < 0) return null;
     packed30 = ((packed30 << 5) | idx) >>> 0;
   }
-  var payload26 = packed30 >>> 4;
-  if ((packed30 & 15) !== calcCrc4(payload26)) return null;
+  var payload25 = packed30 >>> 5;
+  if ((packed30 & 31) !== calcCrc5(payload25)) return null;
 
-  var board = ((payload26 >>> 24) & 3) + 1;
-  var subRoom = (payload26 >>> 21) & 7;
-  var seed = payload26 & 1023;
-  var petBits = (payload26 >>> 12) & 7;
+  var board = ((payload25 >>> 23) & 3) + 1;
+  var subRoom = (payload25 >>> 20) & 7;
+  var seed = payload25 & 511;
+  var petBits = (payload25 >>> 11) & 7;
   return {
     board: board,
     subRoom: subRoom,
     roomNo: board * 100 + (subRoom + 1),
-    avatarId: (payload26 >>> 18) & 7,
-    accId: (payload26 >>> 15) & 7,
+    avatarId: (payload25 >>> 17) & 7,
+    accId: (payload25 >>> 14) & 7,
     petId: INVITE_PET_IDS[petBits] || null,
-    weather: INVITE_WEATHERS[(payload26 >>> 10) & 3] || 'morning',
+    weather: INVITE_WEATHERS[(payload25 >>> 9) & 3] || 'morning',
     seed: seed,
     nickname: '同桌邀请 · ' + BOT_NICKNAMES[seed % BOT_NICKNAMES.length],
-    moodIdx: (seed >> 8) & 3
+    moodIdx: (seed >> 7) & 3
   };
 }
 
@@ -1017,11 +1019,13 @@ async function pollCurrentRoom(forceRefresh) {
   var selfScore = (prev && prev.dateKey === bj.dateKey) ? prev.bestScore : 0;
   var realUsers = RoomSync.extractActiveRealUsers(
     res.list,
+    board,
     profile.room.subRoom,
     nowMs,
     selfScore // 仅用当前 board 当日服务端 bestScore 精准跳过自己 1 条
   );
   var roomNo = board * 100 + (profile.room.subRoom + 1);
+  profile.room.lastPublicBoard = board;
   profile.room.roomNo = roomNo;
   var seatRes = RoomSync.composeRoomSeats(roomNo, realUsers, runtime.botPoolState, runtime.invitedBuddy, nowMs);
   runtime.botPoolState = seatRes.botPoolState;
@@ -1035,7 +1039,11 @@ function enterOverflowAiRoom(fixedRoomNo) {
   runtime.pollTimer = null;
   var nowMs = Date.now();
   var bj = RoomSync.getBeijingParts(nowMs);
-  var aiNo = fixedRoomNo || RoomSync.calcOverflowRoomNo(bj.dateKey, profile.room.board || 1, null);
+  if (profile.room.board >= 1 && profile.room.board <= 4) {
+    profile.room.lastPublicBoard = profile.room.board; // 溢流前保留原公房楼号，供生成同桌码与二次溢流使用
+  }
+  var fallbackBoard = profile.room.lastPublicBoard || 1;
+  var aiNo = fixedRoomNo || RoomSync.calcOverflowRoomNo(bj.dateKey, fallbackBoard, null);
   profile.room.mode = 'overflow_ai';
   profile.room.board = 0;
   profile.room.subRoom = aiNo - 501;
@@ -1210,7 +1218,9 @@ async function submitStudyLeaderboard(todayRankMinutesBj) {
     profile.focus.lastRankDateBj = dateKeyBj;
     profile.focus.todayRankMinutesBj = 0;
   }
-  var clamped = Math.min(360, Math.max(5, Math.floor(todayRankMinutesBj || profile.focus.todayRankMinutesBj || 0)));
+  var rawMin = Math.floor(Number(todayRankMinutesBj != null ? todayRankMinutesBj : profile.focus.todayRankMinutesBj) || 0);
+  if (rawMin < 5) return; // < 5 分钟不达上榜门槛，绝不强行抬升为 5 分钟错报上榜
+  var clamped = Math.min(360, rawMin);
   var prev = runtime.lastSubmittedStudyRank;
   if (prev && prev.dateKeyBj === dateKeyBj && clamped <= prev.bestScore) return;
   var res = await Bridge.submitScore(5, clamped);
@@ -1352,7 +1362,7 @@ var DEFAULT_PROFILE = {
     flagText: '今天也要认真专注呀',
     countdown: { title: '', targetDate: '' }
   },
-  room: { mode: 'public_board', board: 1, subRoom: 0, roomNo: 101, preferOffline: false },
+  room: { mode: 'public_board', board: 1, lastPublicBoard: 1, subRoom: 0, roomNo: 101, preferOffline: false },
   focus: {
     firstFocusDone: false,
     totalMinutes: 0,
@@ -1390,8 +1400,18 @@ var DEFAULT_PROFILE = {
 };
 
 function deepMergeDefaults(def, raw) {
-  if (def === null || typeof def !== 'object') {
-    return raw !== undefined ? JSON.parse(JSON.stringify(raw)) : def;
+  if (def === null) {
+    if (raw === null || raw === undefined) return null;
+    return (typeof raw === 'object') ? JSON.parse(JSON.stringify(raw)) : null;
+  }
+  if (typeof def === 'number') {
+    return (typeof raw === 'number' && Number.isFinite(raw)) ? raw : def;
+  }
+  if (typeof def === 'string') {
+    return (typeof raw === 'string') ? raw : def;
+  }
+  if (typeof def === 'boolean') {
+    return (typeof raw === 'boolean') ? raw : def;
   }
   if (Array.isArray(def)) {
     return Array.isArray(raw) ? raw.slice() : def.slice();
@@ -1435,6 +1455,6 @@ function migrateProfile(raw) {
 3. **专注断点续算与防作弊结算**：启动/切后台 `activeSession` 恢复、`evaluateFocusProgress` 单调时间 `Math.max(nowMs, lastTickAt)` 防部分回拨倒退且接入 `lastSeenAt` 回拨 `>1h` 冻结、`free` 180 分钟 `auto_sealed`、`settleFocusSession` 整数钳位 + 统一 `2 币/分 + 首颗番茄 +30`（含自由计时）、首局 `+90` 破冰不占 `750 币/日` 硬顶、`gotStamp` 与 `tomatoes` 一致及 `rankScore` 钳位 `360`。
 4. **盲盒双保底、隔离兑换与混合扣费**：新手首抽锁定 `DP12/DP13/DP14`、10/20/30 保底、5 连抽即时入库不吞星尘、`calcBlindBoxCost` 券+90币混扣、`exchangeByShards` 严格拦截 `PT01` 与初始 4 件。
 5. **签到推轮、本地日口径与补签状态机**：`normalizeCheckinCycle` Day 7 同日不推轮（保障纯币日双倍/券猫日 `+40`）、跨日推进轮次、`markDailyStudyActivity` 本地 `YYYY-MM-DD` 同日不双计、`repairStreakByShare` 双入口态与 `brokenDays <= 3` 限制、`lastSeenAt` 回拨冻结。
-6. **CRC-4 同桌码、评论区快照与存档迁移**：6 位 Crockford Base32 编解码双向无损（含 `board/subRoom/avatar/acc/pet/weather/seed/crc4` 与 5xx 映射）、单字篡改必拒、评论区找搭子快照（含 `sl` / `msg` / `flag`）生成与解析、`deepMergeDefaults` 安全合并 `null`/数组/`petAffinity` 字典。
+6. **CRC-5 同桌码、评论区快照与存档迁移**：6 位 Crockford Base32 编解码双向无损（含 `board/subRoom/avatar/acc/pet/weather/seed/crc5` 与 5xx 映射）、单字篡改 100% 必拒、评论区找搭子快照（含 `sl` / `msg` / `flag`）生成与解析、`deepMergeDefaults` 类型防护（拦截 `null`/`NaN` 脏值）与保留数组/`petAffinity` 字典。
 7. **音震解耦、结算四动作与容器降级**：`triggerHaptic` 60ms 节流且与 `muted` 解耦、`applyCrossfadeLoop` 精确截断无爆音、`Bridge.onRankAvailabilityChange(false)` 隐藏 `[🏆 学霸榜]`、`<9.53` 分享降级、`postResultNote` 占位符/`<=20` 字标题/`\n\n#云端自习室` 校验、`900×1200` 双海报极端满文 y 轴底部留白 `>= 28px`。
 8. **横竖屏状态机、`reqSeq` 与生命周期守卫**：横屏仅限 `FOCUSING` 态生效（退出强制归位竖屏）、输入入口自动回竖屏、`roomReqSeq` / `rankReqSeq` 丢弃过期异步响应、`handleForegroundResume` 防重入且先 `await reconcileFocusOnReturn` 再重启计时、`clearAllTimers` 全量清理。
