@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>云端自习室·陪学打卡屋</title>
+  <style>
+    /* Zero-JS 首屏关键样式，防白屏与布局坍塌 */
+    :root {
+      --app-width: 100vw;
+      --app-height: 100vh;
+      --header-safe-top: 12px;
+      --follow-tip-top: 56px;
+      --follow-arrow-right: 48px;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: var(--app-height, 100vh);
+      overflow: hidden; background: #F5E6D3; color: #4B3626;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+      -webkit-user-select: none; user-select: none;
+    }
+    .stage-shell {
+      position: relative; width: 100%; height: var(--app-height, 100vh);
+      display: flex; flex-direction: column; overflow: hidden; background: #F5E6D3;
+    }
+    .top-hud {
+      padding: var(--header-safe-top, 12px) 12px 6px 12px;
+      background: rgba(253, 246, 236, 0.94);
+      border-bottom: 1px solid #E5D3BC;
+      flex-shrink: 0;
+    }
+    .stage-main {
+      position: relative; flex: 1; min-height: 0; width: 100%;
+    }
+    .bottom-dock {
+      flex-shrink: 0; background: #FDF6EC; border-top: 1px solid #E5D3BC;
+      padding: 8px 12px 10px 12px;
+    }
+  </style>
+  <link rel="stylesheet" href="./assets/style.css">
+  <script defer src="./assets/xhs-bridge.js"></script>
+  <script defer src="./assets/ui-icons.js"></script>
+  <script defer src="./assets/catalog.js"></script>
+  <script defer src="./assets/room-sync-engine.js"></script>
+  <script defer src="./assets/focus-engine.js"></script>
+  <script defer src="./assets/meta-systems.js"></script>
+  <script defer src="./assets/audio-mixer.js"></script>
+  <script defer src="./assets/scene-renderer.js"></script>
+  <script defer src="./assets/ui-panels.js"></script>
+  <script defer src="./assets/app.js"></script>
+</head>
+<body>
+  <div id="stageShell" class="stage-shell mode-lobby">
+    <!-- 顶栏 HUD（固定高度防跳动） -->
+    <header class="top-hud">
+      <div class="hud-row">
+        <div class="hud-left">
+          <div class="pill-chip" id="coinsChip" title="专注币">🪙 <span id="coinsVal">0</span></div>
+          <div class="pill-chip" id="streakChip" title="连续学习天数">🔥 <span id="streakVal">0</span>天</div>
+          <button type="button" class="pill-btn" id="roomBtn">🚪 <span id="roomLabel">101房</span></button>
+        </div>
+        <div class="hud-right">
+          <button type="button" class="icon-pill" id="audioBtn" aria-label="混音台">🎵</button>
+          <button type="button" class="icon-pill" id="muteBtn" aria-label="静音切换">
+            <span id="muteIcon" data-icon="volume" data-icon-size="16"></span>
+          </button>
+        </div>
+      </div>
+      <div class="ambient-bar">
+        <span id="ambientStatsText">今日已有 1,286 位同桌在学 · 开放 32 间自习室</span>
+        <button type="button" class="mini-link-btn" id="countdownQuickBtn">📅 倒数牌</button>
+      </div>
+    </header>
+
+    <!-- iOS 切回前台恢复白噪音胶囊 -->
+    <button type="button" id="resumeAudioPill" class="resume-audio-pill hidden">🎵 轻点恢复白噪音</button>
+
+    <!-- 中间一镜景深舞台 -->
+    <main class="stage-main">
+      <div class="canvas-wrap">
+        <canvas id="studyCanvas" class="study-canvas"></canvas>
+        <!-- 气泡反馈浮层 -->
+        <div id="bubbleLayer" class="bubble-layer" aria-live="polite"></div>
+        <!-- 评论区/同桌码邀请横幅 -->
+        <div id="buddyBanner" class="buddy-banner hidden">
+          <div class="buddy-banner-text" id="buddyBannerText">同桌邀你一起专心学习</div>
+          <button type="button" class="buddy-banner-btn" id="buddyCoStudyBtn">🤝 坐 TA 旁边一起学 25 分钟</button>
+        </div>
+      </div>
+
+      <!-- 沉浸专注态控制条（仅 FOCUSING 态显示） -->
+      <section id="focusHud" class="focus-hud hidden">
+        <div class="focus-timer-card">
+          <div class="focus-mode-label" id="focusModeLabel">番茄专注中 · 心流模式</div>
+          <div class="focus-clock" id="focusClock">25:00</div>
+          <div class="focus-sub-tip" id="focusSubTip">多肉正在悄悄长大，安心学习吧~</div>
+        </div>
+        <div class="focus-actions">
+          <button type="button" class="focus-action-btn" id="focusAudioBtn">🎵 混音</button>
+          <button type="button" class="focus-action-btn" id="dimScreenBtn">🌙 护眼暗屏</button>
+          <button type="button" class="focus-action-btn" id="landscapeBtn">🔄 横屏立桌</button>
+          <button type="button" class="focus-action-btn danger-hold" id="holdEndBtn">
+            <span class="hold-fill" id="holdEndFill"></span>
+            <span class="hold-text">长按结束</span>
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <!-- 底部操作区（LOBBY 态显示，FOCUSING 态收起） -->
+    <footer id="bottomDock" class="bottom-dock">
+      <div class="duration-strip" id="durationStrip">
+        <button type="button" class="dur-pill active" data-min="5" data-mode="pomodoro">⚡ 5分试学</button>
+        <button type="button" class="dur-pill" data-min="15" data-mode="pomodoro">15分</button>
+        <button type="button" class="dur-pill" data-min="25" data-mode="pomodoro">25分</button>
+        <button type="button" class="dur-pill" data-min="45" data-mode="pomodoro">45分</button>
+        <button type="button" class="dur-pill" data-min="60" data-mode="pomodoro">60分</button>
+        <button type="button" class="dur-pill" data-min="0" data-mode="free">自由</button>
+      </div>
+      <div class="cta-row">
+        <button type="button" class="primary-cta" id="startFocusBtn">🍅 开始专注</button>
+        <button type="button" class="secondary-cta" id="quickPhotoBtn">
+          <span data-icon="camera" data-icon-size="16"></span>
+          <span>拍打卡照</span>
+        </button>
+      </div>
+      <nav class="nav-bar" aria-label="主导航">
+        <button type="button" class="nav-item" id="navDeskBtn">
+          <span class="nav-emoji">🪑</span><span class="nav-label">桌搭</span>
+        </button>
+        <button type="button" class="nav-item" id="navGachaBtn">
+          <span class="nav-emoji">🎁</span><span class="nav-label">盲盒</span>
+          <span class="red-dot hidden" id="dotGacha"></span>
+        </button>
+        <button type="button" class="nav-item" id="navCheckinBtn">
+          <span class="nav-emoji">📅</span><span class="nav-label">签到</span>
+          <span class="red-dot hidden" id="dotCheckin"></span>
+        </button>
+        <button type="button" class="nav-item" id="navCompendiumBtn">
+          <span class="nav-emoji">📖</span><span class="nav-label">图鉴</span>
+          <span class="red-dot hidden" id="dotCompendium"></span>
+        </button>
+        <button type="button" class="nav-item" id="navRankBtn">
+          <span class="nav-emoji">🏆</span><span class="nav-label">学霸榜</span>
+        </button>
+      </nav>
+    </footer>
+
+    <!-- 极暗护眼屏遮罩 -->
+    <div id="dimOverlay" class="dim-overlay hidden">
+      <div class="dim-clock" id="dimClock">25:00</div>
+      <div class="dim-hint">极暗护眼伴学中 · 轻点任意处唤醒画面</div>
+    </div>
+
+    <!-- 胶囊关注引导浮层（单次会话最多 1 次，区分关闭与不再提示） -->
+    <div id="followGuide" class="follow-guide hidden">
+      <div class="follow-arrow"></div>
+      <div class="follow-body">
+        <div class="follow-title">点右上角「···」收藏/关注博主</div>
+        <div class="follow-desc">下次进自习室不迷路，最新暗号与新桌搭第一时间看~</div>
+        <div style="display:flex;align-items:center;">
+          <button type="button" class="follow-close-btn" id="closeFollowGuideBtn" style="margin-right:8px;">我知道啦</button>
+          <button type="button" class="follow-close-btn" id="muteFollowGuideBtn" style="background:rgba(255,255,255,0.18);">不再提示</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 全局轻提示 Toast -->
+  <div id="toastEl" class="toast hidden" role="status"></div>
+
+  <!-- 单一通用弹窗壳（动态渲染标题、可选 Tab 栏与内容，消除重复 DOM） -->
+  <div id="modalBackdrop" class="modal-backdrop hidden">
+    <div id="modalCard" class="modal-card">
+      <div class="modal-head">
+        <div class="modal-title" id="modalTitle"></div>
+        <button type="button" class="modal-close" data-close-modal="1"><span data-icon="close" data-icon-size="18"></span></button>
+      </div>
+      <div id="modalTabs" class="tab-bar hidden"></div>
+      <div id="modalBody" class="modal-body"></div>
+    </div>
+  </div>
+</body>
+</html>
