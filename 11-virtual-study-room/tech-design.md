@@ -76,12 +76,44 @@ const BUILDINGS = [
 // 房号规则：roomNo = building.prefix * 100 + (subRoom + 1)
 // 例如：board=2, subRoom=4 -> 房号 205
 
-// 36 件图鉴（4 大类）与 4 档品质（N/R/SR/SSR）
+// 36 件主图鉴（4 初始免费 + 1 首轮 Day 7 签到专属不进盲盒池 + 31 盲盒常驻池 [8N / 11R / 7SR / 5SSR]）
 const ITEMS = [
-  // 8 款完整软萌学习角色整图（avatarId: 0~7，零头身错位）
-  // 8 款独立头顶/桌面饰品（accId: 0~7）
-  // 4 只 SSR 治愈桌宠（petId: cat_orange / cat_ragdoll / corgi / hamster）
-  // 16 款可交互书桌摆件（台灯/咖啡/沙漏/书堆/香薰等）
+  // 角色形象 (8)：初始 AV01 元气丸子头；盲盒 N: AV02 针织毛衣学姐, AV03 卫衣清爽学长；
+  //              盲盒 R: AV04 双马尾研友, AV05 圆框眼镜学霸, AV06 贝雷帽插画生；
+  //              盲盒 SR: AV07 睡衣熬夜修仙鹅, AV08 复古英伦学院派
+  // 可爱饰品 (8)：初始 AC01 奶油发夹(head)；盲盒 N: AC02 星星发卡(head), AC03 迷你闹钟立牌(desk)；
+  //              盲盒 R: AC04 蝴蝶结发带(head), AC05 护眼蓝光镜(head), AC06 招财小达摩(desk)；
+  //              盲盒 SR: AC07 降噪猫耳耳机(head), AC08 迷你小风扇(desk)
+  // 治愈桌宠 (4)：Day 7 签到专属(不进盲盒池) PT01 橘猫团子(SSR)；
+  //              盲盒 SSR: PT02 布偶奶盖, PT03 招财小柯基, PT04 啃瓜子仓鼠
+  // 书桌摆件 (16)：初始 DP01 奶油护眼台灯(lamp), DP02 热美式马克杯(drink)；
+  //              盲盒 N: DP03 考研真题书堆(leftProp), DP04 复古铁皮笔筒(leftProp), DP05 便利贴盒(rightProp), DP06 陶瓷水壶(drink)；
+  //              盲盒 R: DP07 绿罩复古台灯(lamp), DP08 冰摇抹茶拿铁(drink), DP09 翻页桌历(rightProp), DP10 护颈毛绒靠垫(leftProp), DP11 草莓牛奶盒(drink)；
+  //              盲盒 SR: DP12 落日氛围灯(lamp), DP13 雪松香薰蜡烛(rightProp), DP14 iPad 手写笔套装(leftProp)；
+  //              盲盒 SSR: DP15 复古机械青轴键盘(leftProp), DP16 星空玻璃沙漏(rightProp)
+];
+
+// 后期消耗黑洞（桌搭工坊 / 小卖部，不计入主图鉴 100%）
+const WORKBENCH_THEMES = [
+  { id: 'TH01', name: '原木默认', price: 0 },
+  { id: 'TH02', name: '奶油格纹', price: 300 },
+  { id: 'TH03', name: '胡桃复古', price: 400 },
+  { id: 'TH04', name: '抹茶日式', price: 500 },
+  { id: 'TH05', name: '薄荷苏打', price: 600 },
+  { id: 'TH06', name: '法式蕾丝', price: 800 },
+  { id: 'TH07', name: '暗夜星河', price: 1000 } // 6 套付费合计 3,600 币
+];
+const PHOTO_STAMPS = [ /* 4 款限定出片印章：上岸大吉/全科高分/早睡早起/松弛大师，每款 400 币或 40 星尘 */ ];
+const PET_SNACK_PRICE = { coins: 80, shards: 15 }; // 无限复购提升亲密度 Lv.1~10
+
+// 3 组离线暗号（仅存加盐 FNV-1a 哈希，不存明文，不计入主图鉴 100%）
+const SECRET_CODE_HASHES = [ /* SHANGAN(+80币+贴纸), JUMAO(+80币+零食×1), TONGZHUO(+100币+小票角标「头号学友」) */ ];
+
+// 8 档学霸段位（按生涯 totalMinutes）
+const STUDY_TIERS = [
+  { min: 0, name: '自习萌新' }, { min: 30, name: '课桌常客' }, { min: 120, name: '心流学徒' },
+  { min: 360, name: '番茄达人' }, { min: 900, name: '考场卷王' }, { min: 1800, name: '自律先锋' },
+  { min: 3600, name: '通宵守夜人' }, { min: 6000, name: '图书馆传说' }
 ];
 
 // 200 个小红书原生风格去重昵称池（绝不出现 AI/机器人/编号后缀）
@@ -373,22 +405,31 @@ function evaluateFocusProgress(session, nowMs) {
   };
 }
 
-// 结束/完成结算（含 <5 分钟中断容错 & 新手首 5 分钟 +90 币破冰）
+// 结束/完成结算（零倒挂：统一 2 币/分 + 每日首颗完整番茄(≥25m)额外 +30 币，单日硬顶 750 币 + 新手首局 +90 币破冰）
+const DAILY_MAX_COINS = 750; // 360 分钟 × 2 + 每日首颗番茄 +30 = 750 币硬顶
+
 function settleFocusSession(focusProfile, elapsedMin, isFullPomodoro, targetMinutes, dateKey) {
-  var todayMin = (focusProfile.todayDate === dateKey) ? focusProfile.todayMinutes : 0;
+  var isSameDay = (focusProfile.todayDate === dateKey);
+  var todayMin = isSameDay ? (focusProfile.todayMinutes || 0) : 0;
+  var todayCoins = isSameDay ? (focusProfile.todayCoins || 0) : 0;
+  var firstTomatoClaimed = isSameDay ? !!focusProfile.todayFirstTomatoDone : false;
+
   if (elapsedMin < 5) {
     return { coins: 0, validMin: 0, reason: 'too_short', message: '这次专注未满 5 分钟，下次再接再厉~' };
   }
   var remainingQuota = Math.max(0, DAILY_MAX_REWARD_MINUTES - todayMin);
   var rewardableMin = Math.min(elapsedMin, remainingQuota);
   var baseCoins = rewardableMin * 2;
-  var pomodoroBonus = (isFullPomodoro && targetMinutes >= 25 && rewardableMin > 0) ? 15 : 0;
-  var firstBreakIceBonus = (!focusProfile.firstFocusDone) ? 90 : 0; // 首局 5 分钟即凑够 100 币抽盲盒！
+  var isValidFullTomato = !!(isFullPomodoro && targetMinutes >= 25 && rewardableMin > 0);
+  var dailyFirstTomatoBonus = (isValidFullTomato && !firstTomatoClaimed) ? 30 : 0;
+  var cappedSessionCoins = Math.min(baseCoins + dailyFirstTomatoBonus, Math.max(0, DAILY_MAX_COINS - todayCoins));
+  var firstBreakIceBonus = (!focusProfile.firstFocusDone) ? 90 : 0; // 首局 ≥5 分钟即凑够 100 币抽盲盒！
   return {
-    coins: baseCoins + pomodoroBonus + firstBreakIceBonus,
+    coins: cappedSessionCoins + firstBreakIceBonus,
     validMin: elapsedMin,
     rewardableMin: rewardableMin,
-    gotStamp: !!(isFullPomodoro && targetMinutes >= 25),
+    gotStamp: isValidFullTomato,
+    dailyFirstTomatoBonus: dailyFirstTomatoBonus > 0,
     firstBreakIce: firstBreakIceBonus > 0
   };
 }
@@ -401,13 +442,14 @@ function settleFocusSession(focusProfile, elapsedMin, isFullPomodoro, targetMinu
 **职责**：100% 严格按 `sop/systems/01~06` 标准实现纯函数状态机，直接供 Node 单测验证。
 
 ```js
-// 1) 01 签到系统（首轮7日豪礼 + 循环7日 + 点击分享即生效双倍/补签 + 防时间回拨）
+// 1) 01 签到系统（首轮 510 币等价 / 循环 680 币等价 + 点击分享即生效双倍/补签 + 防时间回拨）
+// round===1 Day7 发放专属 SSR 橘猫团子 PT01（不进盲盒池）；Day7 双倍不重发猫，改为补 +80 币
 function getCheckinStatus(checkin, nowMs) { /* 校验 lastSeenAt 回拨 > 1h 冻结；计算 targetDay 与断签状态 */ }
 function claimDailyCheckin(checkin, nowMs) { /* 幂等校验 lastClaimDate !== today；Day 7 满轮次+1 */ }
-function claimDoubleByShare(checkin, nowMs) { /* 校验 lastDoubleDate !== today，触发分享即补发 1x */ }
+function claimDoubleByShare(checkin, nowMs) { /* 校验 lastDoubleDate !== today，Day 7 首轮补 +80 币 */ }
 function repairStreakByShare(checkin, nowMs) { /* 每轮限 1 次 repairedInRound，点击分享即延续 streakDays */ }
 
-// 2) 04 抽卡盲盒系统（新手首抽 + 10 抽小保底 + 20 抽软保底 + 30 抽大保底 + 5 倍碎片自选）
+// 2) 04 抽卡盲盒系统（仅抽 31 件常驻池 [8N/11R/7SR/5SSR]，新手首抽必出 SR + 10/20/30 保底 + 5 倍碎片自选）
 function pullOneBlindBox(gacha, ownedIds, rng) {
   var rarity = 'N';
   if (!gacha.firstPullDone) {
@@ -430,11 +472,18 @@ function pullOneBlindBox(gacha, ownedIds, rng) {
 }
 function exchangeByShards(gacha, ownedIds, itemId) { /* 5倍碎片价格自选未解锁物品 */ }
 
-// 3) 02 成就与图鉴（36 件分类进度 + 50%/100% 宝箱 + 阶梯成就链）& 03 神秘暗号 & 06 学霸段位
+// 3) 后期消耗黑洞（桌搭工坊 / 小卖部：6 桌垫 3,600 + 4 印章 1,600 + 零食罐 80币/15星尘无限复购）
+function buyWorkbenchTheme(profile, themeId) { /* 扣币解锁 TH02~TH07 并自动装备 */ }
+function buyPhotoStamp(profile, stampId, payByShards) { /* 400 币或 40 星尘解锁限定出片印章 */ }
+function feedPetSnack(profile, payByShards) { /* 80 币或 15 星尘，提升亲密度 Lv.1~10 解锁语录与脚印签名 */ }
+
+// 4) 02 图鉴宝箱(8个=1,120币) & 18项纯游玩可满成就(2,060币) & 03 加盐哈希暗号(260币) & 06 段位/学霸榜
 function evaluateCompendiumMilestones(unlockedIds, claimedMilestones) { /* 4 类各算 50% / 100% */ }
-function evaluateAchievements(counters, claimedIds) { /* 阶梯链前一档领奖才亮下一档 */ }
-function redeemSecretCode(rawCode, unlockedIds, redeemedCodes) { /* 离线校验，幂等防重领 */ }
-function resolveStudyTier(totalMinutes) { /* 8 档学霸段位 + nextTierDiff */ }
+function evaluateAchievements(counters, claimedIds) { /* 18 项阶梯链+2项隐藏，不绑暗号 */ }
+function redeemSecretCode(rawCode, unlockedIds, redeemedCodes) { /* 加盐 FNV-1a 哈希离线校验，幂等防重领 */ }
+function resolveStudyTier(totalMinutes) { /* 8 档学霸段位(0..6000) + nextTierDiff */ }
+// board: 5 学霸时长榜提交契约：固定提交当日累计有效分钟 todayMinutes (5 ~ 360)
+// 对应 day(今日学霸) / week(本周单日巅峰) / all(历史单日巅峰)，严格契合 max(score) 单标量语义
 ```
 
 ---
