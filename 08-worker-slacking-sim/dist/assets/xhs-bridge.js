@@ -18,6 +18,7 @@
     var rankUnavailableReason = '排行榜暂不可用，请更新小红书后重试';
     var rankCooldownUntil = 0;
     var rankCache = {};             // key: board_period -> { ts, list, myRank }
+    var rankListOnlyCache = {};     // key: board_period -> { ts, list }（独立缓存，不污染 fetchLeaderboard 的 myRank 契约）
     var rankStateListeners = [];
     var cachedVibrateOk = null;
     var vibrateUnavailableLogged = false;
@@ -194,14 +195,19 @@
       return code;
     }
 
-    function invalidateBoardCache(board) {
-      var prefix = String(board) + '_';
-      var keys = Object.keys(rankCache);
+    function clearCacheByPrefix(cacheObj, prefix) {
+      var keys = Object.keys(cacheObj);
       for (var i = 0; i < keys.length; i += 1) {
         if (keys[i].indexOf(prefix) === 0) {
-          delete rankCache[keys[i]];
+          delete cacheObj[keys[i]];
         }
       }
+    }
+
+    function invalidateBoardCache(board) {
+      var prefix = String(board) + '_';
+      clearCacheByPrefix(rankCache, prefix);
+      clearCacheByPrefix(rankListOnlyCache, prefix);
     }
 
     function normalizeBoard(board) {
@@ -291,6 +297,47 @@
 
         rankCache[cacheKey] = { ts: Date.now(), list: list, myRank: myRank };
         return { ok: true, cached: false, list: list, myRank: myRank };
+      } catch (err) {
+        var code = handleRankErrorCode(err);
+        return { ok: false, errCode: code, errMsg: (err && err.errMsg) || '' };
+      }
+    }
+
+    async function fetchRankListOnly(board, period, forceRefresh) {
+      var available = await canUseLeaderboard();
+      if (!available) return { ok: false, reason: 'unavailable' };
+
+      var b = normalizeBoard(board);
+      var validPeriods = ['all', 'month', 'week', 'day'];
+      var p = validPeriods.indexOf(period) !== -1 ? period : 'day';
+      var cacheKey = b + '_' + p;
+      var now = Date.now();
+
+      if (!forceRefresh) {
+        if (rankCache[cacheKey] && (now - rankCache[cacheKey].ts) < CACHE_TTL_MS) {
+          return { ok: true, cached: true, list: rankCache[cacheKey].list };
+        }
+        if (rankListOnlyCache[cacheKey] && (now - rankListOnlyCache[cacheKey].ts) < CACHE_TTL_MS) {
+          return { ok: true, cached: true, list: rankListOnlyCache[cacheKey].list };
+        }
+      }
+
+      if (now < rankCooldownUntil) {
+        var stale = rankCache[cacheKey] || rankListOnlyCache[cacheKey];
+        if (stale) {
+          return { ok: true, cached: true, list: stale.list };
+        }
+        return { ok: false, reason: 'cooldown', errCode: 2009 };
+      }
+
+      var miniTool = getMiniTool();
+      try {
+        var listRes = await callWith2002Backoff(function () {
+          return miniTool.getRankList({ board: b, period: p });
+        });
+        var list = (listRes && Array.isArray(listRes.data)) ? listRes.data : [];
+        rankListOnlyCache[cacheKey] = { ts: Date.now(), list: list };
+        return { ok: true, cached: false, list: list };
       } catch (err) {
         var code = handleRankErrorCode(err);
         return { ok: false, errCode: code, errMsg: (err && err.errMsg) || '' };
@@ -568,6 +615,7 @@
       onRankAvailabilityChange: onRankAvailabilityChange,
       submitScore: submitScore,
       fetchLeaderboard: fetchLeaderboard,
+      fetchRankListOnly: fetchRankListOnly,
       fetchMyRankOnly: fetchMyRankOnly,
       vibrateShort: vibrateShort,
       setKeepScreenOn: setKeepScreenOn,
