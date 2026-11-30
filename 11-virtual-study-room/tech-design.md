@@ -267,16 +267,19 @@ function extractActiveRealUsers(rankList, subRoom, nowMs, selfScore) {
   return active;
 }
 
-// 双层房间路由（冷启动仅单楼探测 1 号楼，严禁并发扫 4 栋楼）
-function routeRoomAllocation(fetchRes, targetBuilding, nowMs) {
+// 双层房间路由（冷启动仅单楼探测 1 号楼，严禁并发扫 4 栋楼；支持可选 requestedSubRoom 校验指定房号）
+function routeRoomAllocation(fetchRes, targetBuilding, nowMs, requestedSubRoom) {
+  var bj = getBeijingParts(nowMs);
+  var overflowSeed = 'overflow_' + bj.dateKey + '_' + targetBuilding + '_' + (requestedSubRoom != null ? requestedSubRoom : 'auto');
+  var deterministicAiNo = 501 + (fnv1a32(overflowSeed) % 99);
+
   // 无榜环境（<9.51 / 1005 / 10003）或 2009 限频 → 无感溢流至 501~599 静音自习间（0 QPS）
   if (!fetchRes || !fetchRes.ok) {
-    var fallbackNo = 501 + Math.floor(Math.random() * 99);
-    return { mode: 'overflow_ai', roomNo: fallbackNo, board: 0, subRoom: fallbackNo - 501 };
+    return { mode: 'overflow_ai', roomNo: deterministicAiNo, board: 0, subRoom: deterministicAiNo - 501 };
   }
   var counts = [0, 0, 0, 0, 0, 0, 0, 0];
   var totalActive = 0;
-  var curTick = getBeijingParts(nowMs).tick6;
+  var curTick = bj.tick6;
   (fetchRes.list || []).forEach(function (row) {
     var d = decodeRoomHeartbeat(row.score);
     if (d && curTick - d.tick6 <= 3 && d.tick6 <= curTick + 1) {
@@ -286,8 +289,21 @@ function routeRoomAllocation(fetchRes, targetBuilding, nowMs) {
   });
   // 单楼活跃真人达到阈值 36 → 溢流至 501~599 静音自习间，彻底停止心跳与轮询
   if (totalActive >= BUILDING_OVERFLOW_THRESHOLD) {
-    var aiNo = 501 + Math.floor(Math.random() * 99);
-    return { mode: 'overflow_ai', roomNo: aiNo, board: 0, subRoom: aiNo - 501 };
+    return { mode: 'overflow_ai', roomNo: deterministicAiNo, board: 0, subRoom: deterministicAiNo - 501 };
+  }
+  // 手动输入指定房号（0~7）：优先校验目标房是否未满 5 真人
+  var requestedFull = false;
+  if (typeof requestedSubRoom === 'number' && requestedSubRoom >= 0 && requestedSubRoom < 8) {
+    if (counts[requestedSubRoom] < 5) {
+      return {
+        mode: 'public_board',
+        roomNo: targetBuilding * 100 + (requestedSubRoom + 1),
+        board: targetBuilding,
+        subRoom: requestedSubRoom,
+        requestedFull: false
+      };
+    }
+    requestedFull = true;
   }
   // 防扎堆分配：优先 1~4 人房，次选空房，否则选最少人房
   var picked = -1;
@@ -301,7 +317,8 @@ function routeRoomAllocation(fetchRes, targetBuilding, nowMs) {
     mode: 'public_board',
     roomNo: targetBuilding * 100 + (picked + 1),
     board: targetBuilding,
-    subRoom: picked
+    subRoom: picked,
+    requestedFull: requestedFull
   };
 }
 ```
@@ -381,10 +398,10 @@ function calcTodayStudyStats(nowMs, realListCount) {
 function encodeBuddyInviteCode(data) { /* 30-bit 打包(含 CRC-4) -> 6 位无歧义码(剔除0/O/1/I/L) */ }
 function decodeBuddyInviteCode(code) { /* CRC-4 校验通过即还原好友形象(含精确 4 选 1 桌宠)与约定房号 */ }
 
-// 评论区招学习搭子精简快照 Schema（JSON 实测 ≤ 420 Bytes << 1,900 Bytes 上限）
-// { v: 1, roomNo: 102, avatarId: 3, accId: 4, petId: 'PT02', weather: 'rain', flag: '高数刷完两章', nickname: '阿圆要上岸', focusMin: 25 }
-function buildBuddyCommentSnapshot(profile, focusMin) { /* 裁剪 flag<=24字 / nickname<=12字，确保 <= 420 Bytes */ }
-function parseLaunchBuddySnapshot(rawSnapshot) { /* 校验 v===1，返回锁定 0 号专属同桌位的 buddy 对象 */ }
+// 评论区招学习搭子精简快照 Schema（JSON 实测 < 420 Bytes << 1,900 Bytes 上限）
+// { v: 1, roomNo: 102, avatarId: 3, accId: 4, petId: 'PT02', weather: 'rain', sl: ['DP01', 'DP02', null, 'DP05'], flag: '高数刷完两章', msg: '一起专心刷题，上岸见！', nickname: '阿圆要上岸', focusMin: 25 }
+function buildBuddyCommentSnapshot(profile, focusMin, noteMsg) { /* 裁剪 flag<=24字 / msg<=24字 / nickname<=12字，含 4 摆件槽 sl，确保 < 420 Bytes */ }
+function parseLaunchBuddySnapshot(rawSnapshot) { /* 校验 v===1，还原角色/摆件 sl/手写便签 msg 并锁定 0 号专属同桌位 */ }
 
 // 每日便利贴墙（基于北京时间 YYYYMMDD 经 FNV-1a + Mulberry32 确定性轮换 6 张 + 玩家 Flag 第 7 张）
 function getDailyStickyNotes(dateKey, playerFlag) {
@@ -456,23 +473,25 @@ const DAILY_MAX_COINS = 750; // 360 分钟 × 2 + 每日首颗番茄 +30 = 750 �
 function settleFocusSession(focusProfile, elapsedMin, isFullPomodoro, targetMinutes, dateKey) {
   var isSameDay = (focusProfile.todayDate === dateKey);
   var todayMin = isSameDay ? (focusProfile.todayMinutes || 0) : 0;
-  var todayCoins = isSameDay ? (focusProfile.todayCoins || 0) : 0;
+  var todayCoinsEarned = isSameDay ? (focusProfile.todayCoinsEarned || 0) : 0;
   var firstTomatoClaimed = isSameDay ? !!focusProfile.todayFirstTomatoDone : false;
 
   if (elapsedMin < 5) {
-    return { coins: 0, validMin: 0, reason: 'too_short', message: '这次专注未满 5 分钟，下次再接再厉~' };
+    return { coins: 0, validMin: 0, tomatoes: 0, reason: 'too_short', message: '这次专注未满 5 分钟，下次再接再厉~' };
   }
   var remainingQuota = Math.max(0, DAILY_MAX_REWARD_MINUTES - todayMin);
   var rewardableMin = Math.min(elapsedMin, remainingQuota);
   var baseCoins = rewardableMin * 2;
-  var isValidFullTomato = !!(isFullPomodoro && targetMinutes >= 25 && rewardableMin > 0);
+  // 无论番茄还是自由计时，只要单次专注 >= 25 分钟且未超每日时长配额，均触发番茄印章与每日首颗 +30 币
+  var isValidFullTomato = !!(elapsedMin >= 25 && rewardableMin > 0);
   var dailyFirstTomatoBonus = (isValidFullTomato && !firstTomatoClaimed) ? 30 : 0;
-  var cappedSessionCoins = Math.min(baseCoins + dailyFirstTomatoBonus, Math.max(0, DAILY_MAX_COINS - todayCoins));
+  var cappedSessionCoins = Math.min(baseCoins + dailyFirstTomatoBonus, Math.max(0, DAILY_MAX_COINS - todayCoinsEarned));
   var firstBreakIceBonus = (!focusProfile.firstFocusDone) ? 90 : 0; // 首局 ≥5 分钟即凑够 100 币抽盲盒！
   return {
     coins: cappedSessionCoins + firstBreakIceBonus,
     validMin: elapsedMin,
     rewardableMin: rewardableMin,
+    tomatoes: Math.floor(elapsedMin / 25),
     gotStamp: isValidFullTomato,
     dailyFirstTomatoBonus: dailyFirstTomatoBonus > 0,
     firstBreakIce: firstBreakIceBonus > 0
@@ -488,16 +507,23 @@ function settleFocusSession(focusProfile, elapsedMin, isFullPomodoro, targetMinu
 
 ```js
 // 1) 01 签到系统 & 单一连签口径 markDailyStudyActivity（基础签到与 ≥5m 专注共用，同日不双计）
-function markDailyStudyActivity(checkin, dateKey) {
+function markDailyStudyActivity(checkin, dateKey, yesterdayDateKey) {
   if (checkin.checkedInDate === dateKey) return false; // 同一天已推进过，绝不双计
+  if (checkin.checkedInDate === yesterdayDateKey) {
+    checkin.streakDays = (checkin.streakDays || 0) + 1;
+    checkin.brokenStreakPrev = 0;
+  } else {
+    // 间隔 >= 2 天断签：先记下 brokenStreakPrev 供本轮分享补签恢复，再将 streakDays 置为 1
+    checkin.brokenStreakPrev = checkin.checkedInDate ? (checkin.streakDays || 0) : 0;
+    checkin.streakDays = 1;
+  }
   checkin.checkedInDate = dateKey;
-  checkin.streakDays = (checkin.streakDays || 0) + 1;
   return true;
 }
 function getCheckinStatus(checkin, nowMs) { /* 校验 lastSeenAt 回拨 > 1h 冻结；计算 targetDay 与断签状态 */ }
 function claimDailyCheckin(checkin, nowMs) { /* 幂等校验 lastClaimDate !== today；调用 markDailyStudyActivity；Day 7 满轮次+1 */ }
 function claimDoubleByShare(checkin, nowMs) { /* 校验 lastDoubleDate !== today，Day 7 首轮补 +80 币 */ }
-function repairStreakByShare(checkin, nowMs) { /* 每轮限 1 次 repairedInRound，点击分享即延续 streakDays */ }
+function repairStreakByShare(checkin, nowMs) { /* 每轮限 1 次 repairedInRound，基于 brokenStreakPrev 恢复并延续 streakDays */ }
 
 // 2) 04 抽卡盲盒系统（隔离初始4件与Day7橘猫；新手首抽锁定 DP12/DP13/DP14；全集齐后转星尘引导小卖部）
 function pullOneBlindBox(gacha, unlockedIds, poolItems, rng) {
@@ -549,7 +575,8 @@ function redeemSecretCode(rawCode, unlockedIds, redeemedCodes) { /* 加盐 FNV-1
 function resolveStudyTier(totalMinutes) { /* 8 档学霸段位(0..6000) + nextTierDiff */ }
 // 5) 课间 5 分钟特调风味小册（00:00~04:00 必出隐藏款「深夜温牛奶」，解锁 8 款触发成就 +100 币）
 function isMidnightWatchWindow(nowMs) {
-  var h = Math.floor(RoomSync.getBeijingParts(nowMs).minuteOfDay / 60);
+  // 采用设备本地时钟判定 00:00~04:00，避免海外留学生/4号楼用户白天误触发深夜奇遇
+  var h = new Date(nowMs || Date.now()).getHours();
   return h >= MIDNIGHT_WINDOW.startHour && h < MIDNIGHT_WINDOW.endHour;
 }
 function shakeBreakDrink(unlockedDrinks, nowMs, rng) {
@@ -621,7 +648,7 @@ function resumeWithIosFallback(onNeedTapPill) {
 
 ### 模块 6：一镜景深渲染、横屏立桌壳与 3:4 打卡照导出（`scene-renderer.js`）
 
-**职责**：统一加载 `img/` 切图（缺失时平滑回退波普治愈占位卡，方便 Stage 2 先行开发）；渲染**一镜景深融合视角**（上方中远景 5 位同桌超大桌位 + 窗景/便签墙/倒数牌，删去重复的 `[⭐我]` 省出 `100px+`，下方自然衔接第一人称 6 槽近景大书桌）；提供横竖屏双栏 CSS 壳与离屏 Canvas `1080×1440` 拍立得打卡照导出。
+**职责**：统一加载 `img/` 切图（缺失时平滑回退波普治愈占位卡，方便 Stage 2 先行开发）；渲染**一镜景深融合视角**（上方中远景 5 位同桌超大桌位 + 窗景/便签墙/倒数牌，删去重复的 `[⭐我]` 省出 `100px+`，下方自然衔接第一人称 6 槽近景大书桌）；提供横竖屏双栏 CSS 壳与离屏 Canvas `900×1200` 拍立得/小票打卡照导出。
 
 ```css
 /* Chrome 61 兼容横屏旋转壳（严格禁止 inset:0 与 flex gap） */
@@ -707,7 +734,10 @@ async function pollCurrentRoom(forceRefresh) {
     Date.now(),
     runtime.lastSubmittedScore // 仅用 lastSubmittedScore 精准跳过自己 1 条
   );
-  renderRoomSeats(RoomSync.composeRoomSeats(realUsers, profile.room, Date.now()));
+  var roomNo = profile.room.roomNo || (currentBoard * 100 + profile.room.subRoom + 1);
+  var seatRes = RoomSync.composeRoomSeats(roomNo, realUsers, runtime.botPoolState, runtime.invitedBuddy, Date.now());
+  runtime.botPoolState = seatRes.botPoolState;
+  renderRoomSeats(seatRes);
 }
 
 function enterOverflowAiRoom(fixedRoomNo) {
@@ -716,8 +746,11 @@ function enterOverflowAiRoom(fixedRoomNo) {
   clearInterval(runtime.pollTimer);
   runtime.heartbeatTimer = null;
   runtime.pollTimer = null;
-  profile.room.roomNo = fixedRoomNo || (501 + Math.floor(Math.random() * 99));
-  renderRoomSeats(RoomSync.composeRoomSeats([], profile.room, Date.now())); // 0 QPS 纯本地人机陪伴
+  var nowMs = Date.now();
+  profile.room.roomNo = fixedRoomNo || (501 + (RoomSync.fnv1a32('overflow_' + RoomSync.getBeijingParts(nowMs).dateKey + '_' + (profile.room.board || 1)) % 99));
+  var seatRes = RoomSync.composeRoomSeats(profile.room.roomNo, [], runtime.botPoolState, runtime.invitedBuddy, nowMs); // 0 QPS 纯本地人机陪伴
+  runtime.botPoolState = seatRes.botPoolState;
+  renderRoomSeats(seatRes);
 }
 
 async function syncSelfHeartbeat(forceStatusId) {
@@ -796,11 +829,12 @@ async function bootFocusRecovery() {
 }
 
 // 评论区招学习搭子（<9.49 自动隐藏按钮）& 冷启动读取 Bridge.getLaunchSnapshot()
-async function handlePostBuddySnapshot(focusMin) {
-  if (!Bridge.canUseCommentSnapshot || !Bridge.canUseCommentSnapshot()) return;
+async function handlePostBuddySnapshot(focusMin, noteMsg) {
+  if (!(await Bridge.canUseCommentInteraction())) return;
   var imageDataUrl = SceneRenderer.generateStudyPolaroidDataUrl(buildPolaroidSnapshot());
-  var snapshot = RoomSync.buildBuddyCommentSnapshot(profile, focusMin);
-  await Bridge.postCommentWithSnapshot({ imageDataUrl: imageDataUrl, snapshot: snapshot });
+  var snapshot = RoomSync.buildBuddyCommentSnapshot(profile, focusMin, noteMsg);
+  var content = '我在 ' + (profile.room.roomNo || 101) + ' 号自习室专注了 ' + (focusMin || 25) + ' 分钟，点卡片坐我旁边当同桌吧！';
+  await Bridge.postCommentWithSnapshot({ content: content, imageDataUrl: imageDataUrl, snapshotObj: snapshot });
 }
 
 async function bootLaunchSnapshot() {
@@ -872,7 +906,7 @@ var DEFAULT_PROFILE = {
   schemaVersion: 1,
   coins: 0,
   tickets: 1, // 15 秒破冰：新用户进门即赠 1 张迎新盲盒券
-  avatar: { avatarId: 0, accId: 0, petId: null, petAffinity: 0 },
+  avatar: { avatarId: 0, accId: 0, petId: null, petAffinity: {} }, // 按宠独立记录亲密度：{ PT01: { lv: 1, exp: 0 }, ... }
   desk: {
     lampOn: true,
     weather: 'morning',
@@ -897,14 +931,18 @@ var DEFAULT_PROFILE = {
   },
   checkin: {
     round: 1, claimedCount: 0, lastClaimDate: '', lastDoubleDate: '',
-    checkedInDate: '', streakDays: 0, repairedInRound: false, lastSeenAt: 0
+    checkedInDate: '', streakDays: 0, brokenStreakPrev: 0, repairedInRound: false, lastSeenAt: 0
   },
   gacha: { totalPulls: 0, pitySR: 0, pitySSR: 0, shards: 0, firstPullDone: false },
   compendium: {
     unlockedIds: ['AV01', 'AC01', 'DP01', 'DP02'],
     newIds: [], claimedMilestones: [], unlockedDrinks: []
   },
-  achievements: { counters: {}, unlockedIds: [], claimedIds: [] },
+  achievements: {
+    counters: { lampToggles: 0, petTaps: 0, cheersSent: 0, notesOrPhotos: 0, drinksBrewed: 0, nightSessions: 0 },
+    unlockedIds: [],
+    claimedIds: []
+  },
   growth: { followGuideMuted: false, redeemedCodes: [], notesPostedCount: 0, invitedBuddy: null },
   settings: {
     muted: false, haptic: true, musicType: 'lofi',
@@ -934,5 +972,5 @@ function migrateProfile(raw) {
 2. **32 房心跳与溢流熔断**：`encodeRoomHeartbeat / decodeRoomHeartbeat` `[4096, 986111]` 边界、禁用 `statusId=3`、18 分钟 TTL 过期、`selfScore` 精准排重不误删同名 `momo`、单楼达 `36` 人 / `2009` 限频自动溢流 `501~599`（0 QPS）。
 3. **专注断点续算与零倒挂**：启动/切后台 `activeSession` 恢复、`evaluateFocusProgress` 仅防负数不误杀、`free` 180 分钟 `auto_sealed`、统一 `2 币/分 + 首颗番茄 +30` 零倒挂与 `750 币/日` 硬顶验证。
 4. **盲盒双保底与统一连签**：新手首抽锁定 `DP12/DP13/DP14`、10/20/30 保底、Day 7 橘猫隔离、`markDailyStudyActivity` 同日签到+专注不双计连签。
-5. **CRC-4 同桌码与评论区快照**：6 位 Crockford Base32 编解码双向无损（含 `board/subRoom/avatar/acc/pet/weather/flag` 校验）、单字篡改必拒、评论区找搭子快照生成。
+5. **CRC-4 同桌码与评论区快照**：6 位 Crockford Base32 编解码双向无损（含 `board/subRoom/avatar/acc/pet/weather/seed/crc4` 校验）、单字篡改必拒、评论区找搭子快照（含 `sl` / `msg` / `flag`）生成与解析。
 6. **横竖屏切换与 `reqSeq` / 生命周期守卫**：`.is-landscape-rotated` / `.is-landscape-native` 状态切换、输入入口自动回竖屏、`reqSeq` 丢弃过期异步响应、`visibilitychange` 后台停表停音释放常亮。
