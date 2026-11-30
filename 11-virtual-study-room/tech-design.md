@@ -518,9 +518,25 @@ function suspendForBackground() {
 
 ---
 
-### 模块 6：AIGC 零错位渲染与 3:4 打卡照导出（`scene-renderer.js`）
+### 模块 6：一镜景深渲染、横屏立桌壳与 3:4 打卡照导出（`scene-renderer.js`）
 
-**职责**：统一加载 `img/` 切图（缺失时平滑回退波普治愈占位卡，方便 Stage 2 先行开发）；渲染 6 人自习室大桌、角色+饰品+桌宠锚点叠加、桌面 7 处微互动动效，以及离屏 Canvas `1080×1440` 拍立得打卡照导出。
+**职责**：统一加载 `img/` 切图（缺失时平滑回退波普治愈占位卡，方便 Stage 2 先行开发）；渲染**一镜景深融合视角**（上方中远景 5 位同桌超大桌位 + 窗景/便签墙/倒数牌，删去重复的 `[⭐我]` 省出 `100px+`，下方自然衔接第一人称 6 槽近景大书桌）；提供横竖屏双栏 CSS 壳与离屏 Canvas `1080×1440` 拍立得打卡照导出。
+
+```css
+/* Chrome 61 兼容横屏旋转壳（严格禁止 inset:0 与 flex gap） */
+.stage-shell.is-landscape-rotated {
+  position: fixed;
+  top: 50%; left: 50%;
+  width: var(--app-height, 100vh);
+  height: var(--app-width, 100vw);
+  transform: translate(-50%, -50%) rotate(90deg);
+  transform-origin: center center;
+}
+.stage-shell.is-landscape-native {
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0;
+  display: flex; flex-direction: row;
+}
+```
 
 ```js
 // 零错位分层锚点绘制（同桌与主角完全复用）
@@ -535,7 +551,7 @@ function renderDeskAvatar(container, seatData) {
 // 3:4 (1080×1440) 拍立得自习打卡照导出
 function generateStudyPolaroidDataUrl(snapshot) {
   // 1. 暖奶油拍立得纸纹外框 (#FDF6EC)
-  // 2. 上半 72% 绘制当前自习室 6 人同桌实景 + 窗外天色 + 主角书桌近景（多肉/台灯/桌宠）
+  // 2. 上半 72% 绘制当前自习室 5 位同桌实景 + 窗外天色 + 主角第一人称书桌近景（多肉/台灯/桌宠）
   // 3. 若 gotStamp === true，右上角斜盖金色「🍅 番茄达标 · MM.DD」印章
   // 4. 底部手写体展示：今日学习 Flag + 专注 XX 分钟 + 房号 NO.102 + 8 档学霸段位
   // 5. 底部自然搜索口令：「小红书搜「云端自习室」来和我当同桌」
@@ -620,10 +636,33 @@ async function handlePullBlindBox(count) {
   uiBusy = false;
 }
 
+// 三态隔离状态机 + 横竖屏双模式 + 软键盘回竖屏守卫
+function setUiMode(mode) {
+  // 'LOBBY' | 'FOCUSING' | 'BREAK_5M'
+  runtime.uiMode = mode;
+  // FOCUSING 态自动隐藏底栏 5 键与全部红点，仅留倒计时 + [🎵混音] [🌙极暗护眼屏] [🔄横屏立桌] [长按1.5s结束]
+  // BREAK_5M 态（专注>=25m）弹出高光卡（特调/打卡照/招搭子/盲盒/胶囊关注引导）
+}
+
+function toggleLandscapeMode(enable) {
+  var isNativeLandscape = window.innerWidth > window.innerHeight;
+  stageShell.classList.remove('is-landscape-rotated', 'is-landscape-native');
+  if (!enable) { runtime.isLandscape = false; return; }
+  runtime.isLandscape = true;
+  stageShell.classList.add(isNativeLandscape ? 'is-landscape-native' : 'is-landscape-rotated');
+}
+
+// 软键盘安全约定：横屏态下点击任何输入框入口（改 Flag / 输房号 / 设倒数牌）先自动切回竖屏再弹窗
+function openInputModalSafe(openFn) {
+  if (runtime.isLandscape) toggleLandscapeMode(false);
+  openFn();
+}
+
 // 专注启动即原子落盘 + 冷启动断点续算
 async function startFocusSessionFlow(mode, targetMinutes) {
   profile.focus.activeSession = FocusEngine.startFocusSession(mode, targetMinutes, Date.now());
   await persistProfile(); // 启动瞬间立即落盘，彻底消灭杀进程丢档
+  setUiMode('FOCUSING');
   Bridge.setKeepScreenOn(true);
   startFocusUiTimer();
 }
@@ -660,7 +699,7 @@ document.addEventListener('visibilitychange', function () {
 
 ## 三、 Chrome 61 / 容器合规检查清单（开发即遵守）
 
-1. **CSS 基线**：禁止 `inset: 0`、禁止 Flex/Grid `gap:`（统一 `top/right/bottom/left: 0` 与 `margin` 兜底）；监听 `visualViewport.resize` 动态写入 `--app-height`。
+1. **CSS 基线与横竖屏安全**：禁止 `inset: 0`、禁止 Flex/Grid `gap:`（统一 `top/right/bottom/left: 0` 与 `margin` 兜底）；监听 `visualViewport.resize` 动态写入 `--app-width` 与 `--app-height`；横屏态点击任何软键盘输入入口前必须先自动切回竖屏。
 2. **脚本与安全**：`index.html` 零内联 `<script>`、零 `onclick=`；所有昵称/Flag 渲染使用 `textContent` 防 XSS；禁止剪贴板 API（6 位同桌码用 `.selectable-text` 引导长按复制）。
 3. **串行持久化**：所有 `Bridge.saveProfile()` 统一走 `saveChain` 串行 Promise 队列，防止并发写覆盖；绝不回退 `localStorage`。
 4. **防并发串台**：`board: 1~4` 换房轮询与 `board: 5` 学霸榜切换均挂载递增序号 `reqSeq`，丢弃过期异步返回。
