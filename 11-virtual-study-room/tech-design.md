@@ -366,6 +366,11 @@ function calcTodayStudyStats(nowMs, realListCount) {
 // 通过「6 位同桌码」或「评论区快照」加入的 0 号专属同桌位，精确还原对方 4 只桌宠之一（3-bit pet）。
 function encodeBuddyInviteCode(data) { /* 30-bit 打包(含 CRC-4) -> 6 位无歧义码(剔除0/O/1/I/L) */ }
 function decodeBuddyInviteCode(code) { /* CRC-4 校验通过即还原好友形象(含精确 4 选 1 桌宠)与约定房号 */ }
+
+// 评论区招学习搭子精简快照 Schema（JSON 实测 ≤ 420 Bytes << 1,900 Bytes 上限）
+// { v: 1, roomNo: 102, avatarId: 3, accId: 4, petId: 'PT02', weather: 'rain', flag: '高数刷完两章', nickname: '阿圆要上岸', focusMin: 25 }
+function buildBuddyCommentSnapshot(profile, focusMin) { /* 裁剪 flag<=24字 / nickname<=12字，确保 <= 420 Bytes */ }
+function parseLaunchBuddySnapshot(rawSnapshot) { /* 校验 v===1，返回锁定 0 号专属同桌位的 buddy 对象 */ }
 ```
 
 ---
@@ -618,10 +623,11 @@ function renderDeskAvatar(ctx, seatData, box) {
   // Layer 5: 底部真实感昵称小木牌（真人与人机样式 100% 相同）
 }
 
-// 3:4 (900×1200，对齐 sop/03) 拍立得自习打卡照导出
+// 3:4 (900×1200，对齐 sop/03) 拍立得自习打卡照导出（支持单人 & 双人同桌合拍打卡照）
 function generateStudyPolaroidDataUrl(snapshot) {
   // 1. 暖奶油拍立得纸纹外框 (#FDF6EC)
   // 2. 上半 72% 绘制当前自习室 5 位同桌实景 + 窗外天色 + 主角第一人称书桌近景（多肉/台灯/桌宠）
+  //    - 若存在 duoBuddy（共学完成解锁）：两桌间绘制柔和暖金双人共振光晕 + 双方形象/双人 Flag/合学时长
   // 3. 若 gotStamp === true，右上角斜盖金色「🍅 番茄达标 · MM.DD」印章
   // 4. 底部手写体展示：今日学习 Flag + 专注 XX 分钟 + 房号 NO.102 + 8 档学霸段位
   // 5. 底部自然搜索口令：「小红书搜「云端自习室」来和我当同桌」
@@ -741,6 +747,22 @@ async function bootFocusRecovery() {
   var s = profile.focus && profile.focus.activeSession;
   if (!s || !s.active) return;
   await reconcileFocusOnReturn(); // 已满番茄/180m自动补结算；未满则无缝续跑
+}
+
+// 评论区招学习搭子（<9.49 自动隐藏按钮）& 冷启动读取 Bridge.getLaunchSnapshot()
+async function handlePostBuddySnapshot(focusMin) {
+  if (!Bridge.canUseCommentSnapshot || !Bridge.canUseCommentSnapshot()) return;
+  var imageDataUrl = SceneRenderer.generateStudyPolaroidDataUrl(buildPolaroidSnapshot());
+  var snapshot = RoomSync.buildBuddyCommentSnapshot(profile, focusMin);
+  await Bridge.postCommentWithSnapshot({ imageDataUrl: imageDataUrl, snapshot: snapshot });
+}
+
+async function bootLaunchSnapshot() {
+  var raw = await Bridge.getLaunchSnapshot();
+  var buddy = RoomSync.parseLaunchBuddySnapshot(raw);
+  if (buddy) {
+    runtime.invitedBuddy = buddy; // 锁定 0 号专属同桌位，桌面浮现手写便签与「🤝 坐 TA 旁边一起学 25 分钟」
+  }
 }
 
 function clearAllTimers() {
