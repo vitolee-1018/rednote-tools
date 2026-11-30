@@ -360,9 +360,12 @@ function calcTodayStudyStats(nowMs, realListCount) {
   };
 }
 
-// 6 位 Crockford Base32 同桌邀请码（30 bits：board 2b + subRoom 3b + avatar 3b + acc 3b + pet 3b + weather 2b + seed 12b + parity 2b）
-function encodeBuddyInviteCode(data) { /* 30-bit 打包 -> 6位无歧义码(剔除0/O/1/I/L) */ }
-function decodeBuddyInviteCode(code) { /* 奇偶校验通过即还原好友形象与约定房号 */ }
+// 6 位 Crockford Base32 同桌邀请码（30 bits：board(2b) | subRoom(3b) | avatar(3b) | acc(3b) | pet(3b) | weather(2b) | seed(10b) | crc4(4b)）
+// CRC-4 校验将随机输错误通过率从 25% 降至 6.25%；
+// 桌宠跨通道一致性约定：公房排行榜位图受 12-bit 限制，petFlag===1 时统一用 PT01 展示；
+// 通过「6 位同桌码」或「评论区快照」加入的 0 号专属同桌位，精确还原对方 4 只桌宠之一（3-bit pet）。
+function encodeBuddyInviteCode(data) { /* 30-bit 打包(含 CRC-4) -> 6 位无歧义码(剔除0/O/1/I/L) */ }
+function decodeBuddyInviteCode(code) { /* CRC-4 校验通过即还原好友形象(含精确 4 选 1 桌宠)与约定房号 */ }
 ```
 
 ---
