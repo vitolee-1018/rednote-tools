@@ -17,6 +17,7 @@
     var rankUnavailableReason = '排行榜暂不可用，请更新小红书后重试';
     var rankCooldownUntil = 0;
     var rankCache = {};             // key: board_period -> { ts, list, myRank }
+    var rankListOnlyCache = {};     // key: board_period -> { ts, list }（独立缓存，不污染 fetchLeaderboard 的 myRank 契约）
     var rankStateListeners = [];
     var cachedVibrateOk = null;
     var vibrateUnavailableLogged = false;
@@ -193,14 +194,19 @@
       return code;
     }
 
-    function invalidateBoardCache(board) {
-      var prefix = String(board) + '_';
-      var keys = Object.keys(rankCache);
+    function clearCacheByPrefix(cacheObj, prefix) {
+      var keys = Object.keys(cacheObj);
       for (var i = 0; i < keys.length; i += 1) {
         if (keys[i].indexOf(prefix) === 0) {
-          delete rankCache[keys[i]];
+          delete cacheObj[keys[i]];
         }
       }
+    }
+
+    function invalidateBoardCache(board) {
+      var prefix = String(board) + '_';
+      clearCacheByPrefix(rankCache, prefix);
+      clearCacheByPrefix(rankListOnlyCache, prefix);
     }
 
     function normalizeBoard(board) {
@@ -296,6 +302,47 @@
       }
     }
 
+    async function fetchRankListOnly(board, period, forceRefresh) {
+      var available = await canUseLeaderboard();
+      if (!available) return { ok: false, reason: 'unavailable' };
+
+      var b = normalizeBoard(board);
+      var validPeriods = ['all', 'month', 'week', 'day'];
+      var p = validPeriods.indexOf(period) !== -1 ? period : 'day';
+      var cacheKey = b + '_' + p;
+      var now = Date.now();
+
+      if (!forceRefresh) {
+        if (rankCache[cacheKey] && (now - rankCache[cacheKey].ts) < CACHE_TTL_MS) {
+          return { ok: true, cached: true, list: rankCache[cacheKey].list };
+        }
+        if (rankListOnlyCache[cacheKey] && (now - rankListOnlyCache[cacheKey].ts) < CACHE_TTL_MS) {
+          return { ok: true, cached: true, list: rankListOnlyCache[cacheKey].list };
+        }
+      }
+
+      if (now < rankCooldownUntil) {
+        var stale = rankCache[cacheKey] || rankListOnlyCache[cacheKey];
+        if (stale) {
+          return { ok: true, cached: true, list: stale.list };
+        }
+        return { ok: false, reason: 'cooldown', errCode: 2009 };
+      }
+
+      var miniTool = getMiniTool();
+      try {
+        var listRes = await callWith2002Backoff(function () {
+          return miniTool.getRankList({ board: b, period: p });
+        });
+        var list = (listRes && Array.isArray(listRes.data)) ? listRes.data : [];
+        rankListOnlyCache[cacheKey] = { ts: Date.now(), list: list };
+        return { ok: true, cached: false, list: list };
+      } catch (err) {
+        var code = handleRankErrorCode(err);
+        return { ok: false, errCode: code, errMsg: (err && err.errMsg) || '' };
+      }
+    }
+
     async function fetchMyRankOnly(board, period) {
       var available = await canUseLeaderboard();
       if (!available) return null;
@@ -376,12 +423,12 @@
         return { ok: false, reason: 'unavailable', message: '请在小红书 App 内保存到相册' };
       }
       if (!dataUrl) {
-        return { ok: false, reason: 'empty', message: '战绩海报生成失败，请重试' };
+        return { ok: false, reason: 'empty', message: '图片生成失败，请重试' };
       }
       try {
         var filePath = await writeImageToTempFile(dataUrl);
         await miniTool.saveImageToPhotosAlbum({ filePath: filePath });
-        return { ok: true, filePath: filePath, message: '战绩海报已保存到相册' };
+        return { ok: true, filePath: filePath, message: '图片已保存到相册' };
       } catch (err) {
         console.warn('[media] saveImageToPhotosAlbum failed', err && err.errCode, err && err.errMsg);
         return { ok: false, reason: 'failed', errCode: err && err.errCode, message: '保存失败，请检查相册权限后重试' };
@@ -416,7 +463,7 @@
       var content = String(opts.content || '').slice(0, 1000);
       var mediaUrl = await writeImageToTempFile(opts.imageDataUrl || '');
       if (!mediaUrl) {
-        return { ok: false, reason: 'empty', message: '战绩海报生成失败，无法发布笔记' };
+        return { ok: false, reason: 'empty', message: '图片生成失败，无法发布笔记' };
       }
       try {
         await miniTool.postNote({
@@ -446,7 +493,7 @@
     async function postCommentWithSnapshot(options) {
       var available = await canUseCommentInteraction();
       if (!available) {
-        return { ok: false, reason: 'unavailable', message: '请更新小红书至 9.49+ 体验评论区晒店' };
+        return { ok: false, reason: 'unavailable', message: '请更新小红书至 9.49+ 体验评论区互动' };
       }
       var opts = options || {};
       var miniTool = getMiniTool();
@@ -486,7 +533,7 @@
           ok: true,
           routed: !!(res && res.routed),
           savedToAlbum: !!(res && res.savedToAlbum),
-          message: '已唤起评论区，快发图邀请大家来串门吧'
+          message: '已唤起评论区，快发图邀请大家一起互动吧'
         };
       } catch (err2) {
         console.warn('[comment] interactionOpenApi failed', err2 && err2.errCode, err2 && err2.errMsg);
@@ -567,6 +614,7 @@
       onRankAvailabilityChange: onRankAvailabilityChange,
       submitScore: submitScore,
       fetchLeaderboard: fetchLeaderboard,
+      fetchRankListOnly: fetchRankListOnly,
       fetchMyRankOnly: fetchMyRankOnly,
       vibrateShort: vibrateShort,
       setKeepScreenOn: setKeepScreenOn,
