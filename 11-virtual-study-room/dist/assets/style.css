@@ -16,8 +16,59 @@ button {
   background: transparent;
   color: inherit;
   padding: 0;
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
-button:active { transform: scale(0.96); }
+button:active { transform: scale(0.94); }
+
+/* 公共水彩图标集 ui-icons.png (4x4, 96x96/格，消除廉价系统 Emoji) */
+.wc-icon {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  background-image: url('./img/ui-icons.png');
+  background-size: 400% 400%;
+  background-repeat: no-repeat;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+.wc-icon-sm { width: 15px; height: 15px; }
+.wc-icon-lg { width: 22px; height: 22px; }
+.wc-star     { background-position: 33.333% 0%; }
+.wc-coin     { background-position: 66.666% 0%; }
+.wc-cat      { background-position: 100% 0%; }
+.wc-shop     { background-position: 33.333% 33.333%; }
+.wc-dex      { background-position: 66.666% 33.333%; }
+.wc-trophy   { background-position: 100% 33.333%; }
+.wc-camera   { background-position: 0% 66.666%; }
+.wc-gift     { background-position: 33.333% 66.666%; }
+.wc-clock    { background-position: 66.666% 66.666%; }
+.wc-medal    { background-position: 100% 66.666%; }
+.wc-calendar { background-position: 0% 100%; }
+.wc-sound    { background-position: 33.333% 100%; }
+.wc-mute     { background-position: 66.666% 100%; }
+.wc-tea      { background-position: 100% 100%; }
+
+/* 轻量非遮挡粒子 Juice Sparks + 弹性回弹 */
+.juice-spark {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 4px;
+  pointer-events: none;
+  animation: juiceSparkFly 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes juiceSparkFly {
+  0% { opacity: 1; transform: translate(0, 0) scale(1.1); }
+  100% { opacity: 0; transform: translate(var(--dx, 0px), var(--dy, -28px)) scale(0.2); }
+}
+.pop-bounce {
+  animation: popBounce 0.36s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes popBounce {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.14); }
+  100% { transform: scale(1); }
+}
 
 /* 顶栏 HUD */
 .hud-row {
