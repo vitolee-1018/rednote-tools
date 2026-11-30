@@ -78,56 +78,55 @@
     '今日份自律已签收，明天继续加油'
   ];
 
-  // 36 件主图鉴：4 初始免费 + 1 首轮 Day 7 专属(不进盲盒池) + 31 盲盒常驻池 [8N / 11R / 7SR / 5SSR]
+  // 36 件主图鉴：4 初始免费 + 1 首轮 Day 7 专属(不进盲盒池) + 31 盲盒常驻池 [8N / 11R / 9SR / 3SSR]
   var ITEMS = [
     // 角色形象 (8)
     { id: 'AV01', name: '元气丸子头', category: 'avatar', rarity: 'N', source: 'initial', avatarIdx: 0, atlasKey: 'avatars', atlasIndex: 0, desc: '扎起元气丸子头，开启今日份好状态' },
-    { id: 'AV02', name: '针织毛衣学姐', category: 'avatar', rarity: 'N', source: 'gacha', avatarIdx: 1, atlasKey: 'avatars', atlasIndex: 1, desc: '温柔燕麦色针织开衫，图书馆常驻学姐' },
-    { id: 'AV03', name: '卫衣清爽学长', category: 'avatar', rarity: 'N', source: 'gacha', avatarIdx: 2, atlasKey: 'avatars', atlasIndex: 2, desc: '浅蓝连帽卫衣配耳机，安静刷题零打扰' },
-    { id: 'AV04', name: '双马尾研友', category: 'avatar', rarity: 'R', source: 'gacha', avatarIdx: 3, atlasKey: 'avatars', atlasIndex: 3, desc: '活力双马尾配荧光笔，背书节奏超稳' },
-    { id: 'AV05', name: '圆框眼镜学霸', category: 'avatar', rarity: 'R', source: 'gacha', avatarIdx: 4, atlasKey: 'avatars', atlasIndex: 4, desc: '细金圆框眼镜，一眼看穿压轴大题思路' },
-    { id: 'AV06', name: '贝雷帽插画生', category: 'avatar', rarity: 'R', source: 'gacha', avatarIdx: 5, atlasKey: 'avatars', atlasIndex: 5, desc: '焦糖色贝雷帽，把笔记做成手账艺术品' },
-    { id: 'AV07', name: '睡衣熬夜修仙鹅', category: 'avatar', rarity: 'SR', source: 'gacha', avatarIdx: 6, atlasKey: 'avatars', atlasIndex: 6, desc: '云朵睡衣配小夜灯，深夜自习室人气王' },
-    { id: 'AV08', name: '复古英伦学院派', category: 'avatar', rarity: 'SR', source: 'gacha', avatarIdx: 7, atlasKey: 'avatars', atlasIndex: 7, desc: '格纹领结配毛呢马甲，自带牛津图书馆气场' },
+    { id: 'AV02', name: '针织毛衣学姐', category: 'avatar', rarity: 'N', source: 'blindbox', avatarIdx: 1, atlasKey: 'avatars', atlasIndex: 1, desc: '温柔燕麦色针织开衫，图书馆常驻学姐' },
+    { id: 'AV03', name: '卫衣清爽学长', category: 'avatar', rarity: 'N', source: 'blindbox', avatarIdx: 2, atlasKey: 'avatars', atlasIndex: 2, desc: '浅蓝连帽卫衣配耳机，安静刷题零打扰' },
+    { id: 'AV04', name: '双马尾研友', category: 'avatar', rarity: 'R', source: 'blindbox', avatarIdx: 3, atlasKey: 'avatars', atlasIndex: 3, desc: '活力双马尾配荧光笔，背书节奏超稳' },
+    { id: 'AV05', name: '圆框眼镜学霸', category: 'avatar', rarity: 'R', source: 'blindbox', avatarIdx: 4, atlasKey: 'avatars', atlasIndex: 4, desc: '细金圆框眼镜，一眼看穿压轴大题思路' },
+    { id: 'AV06', name: '贝雷帽插画生', category: 'avatar', rarity: 'R', source: 'blindbox', avatarIdx: 5, atlasKey: 'avatars', atlasIndex: 5, desc: '焦糖色贝雷帽，把笔记做成手账艺术品' },
+    { id: 'AV07', name: '睡衣熬夜修仙鹅', category: 'avatar', rarity: 'SR', source: 'blindbox', avatarIdx: 6, atlasKey: 'avatars', atlasIndex: 6, desc: '云朵睡衣配小夜灯，深夜自习室人气王' },
+    { id: 'AV08', name: '复古英伦学院派', category: 'avatar', rarity: 'SR', source: 'blindbox', avatarIdx: 7, atlasKey: 'avatars', atlasIndex: 7, desc: '格纹领结配毛呢马甲，自带牛津图书馆气场' },
 
     // 可爱饰品 (8)
     { id: 'AC01', name: '奶油发夹', category: 'accessory', rarity: 'N', source: 'initial', accIdx: 0, slot: 'head', ox: 0.16, oy: 0.04, scale: 0.42, atlasKey: 'avatars', atlasIndex: 8, desc: '奶呼呼的小云朵发夹，压住碎发不挡眼' },
-    { id: 'AC02', name: '星星发卡', category: 'accessory', rarity: 'N', source: 'gacha', accIdx: 1, slot: 'head', ox: -0.16, oy: 0.02, scale: 0.44, atlasKey: 'avatars', atlasIndex: 9, desc: '闪闪暖金小星星，把好运别在头发上' },
-    { id: 'AC03', name: '迷你闹钟立牌', category: 'accessory', rarity: 'N', source: 'gacha', accIdx: 2, slot: 'desk', ox: 0.78, oy: 0.74, scale: 0.38, atlasKey: 'avatars', atlasIndex: 10, desc: '摆在桌角的小闹钟，提醒劳逸结合' },
-    { id: 'AC04', name: '蝴蝶结发带', category: 'accessory', rarity: 'R', source: 'gacha', accIdx: 3, slot: 'head', ox: 0, oy: -0.05, scale: 0.56, atlasKey: 'avatars', atlasIndex: 11, desc: '复古丝绒蝴蝶结，软萌又显气色' },
-    { id: 'AC05', name: '护眼蓝光镜', category: 'accessory', rarity: 'R', source: 'gacha', accIdx: 4, slot: 'head', ox: 0, oy: 0.24, scale: 0.50, atlasKey: 'avatars', atlasIndex: 12, desc: '轻盈玳瑁防蓝光镜，看网课眼睛不累' },
-    { id: 'AC06', name: '招财小达摩', category: 'accessory', rarity: 'R', source: 'gacha', accIdx: 5, slot: 'desk', ox: 0.20, oy: 0.75, scale: 0.36, atlasKey: 'avatars', atlasIndex: 13, desc: '逢考必过小红达摩，点睛许愿上岸' },
-    { id: 'AC07', name: '降噪猫耳耳机', category: 'accessory', rarity: 'SR', source: 'gacha', accIdx: 6, slot: 'head', ox: 0, oy: -0.02, scale: 0.66, atlasKey: 'avatars', atlasIndex: 14, desc: '一键隔绝外界喧嚣，软萌猫耳超治愈' },
-    { id: 'AC08', name: '迷你小风扇', category: 'accessory', rarity: 'SR', source: 'gacha', accIdx: 7, slot: 'desk', ox: 0.80, oy: 0.72, scale: 0.40, atlasKey: 'avatars', atlasIndex: 15, desc: '轻柔微风吹走犯困，夏日备考神器' },
+    { id: 'AC02', name: '星星发卡', category: 'accessory', rarity: 'N', source: 'blindbox', accIdx: 1, slot: 'head', ox: -0.16, oy: 0.02, scale: 0.44, atlasKey: 'avatars', atlasIndex: 9, desc: '闪闪暖金小星星，把好运别在头发上' },
+    { id: 'AC03', name: '迷你闹钟立牌', category: 'accessory', rarity: 'N', source: 'blindbox', accIdx: 2, slot: 'desk', ox: 0.78, oy: 0.74, scale: 0.38, atlasKey: 'avatars', atlasIndex: 10, desc: '摆在桌角的小闹钟，提醒劳逸结合' },
+    { id: 'AC04', name: '蝴蝶结发带', category: 'accessory', rarity: 'R', source: 'blindbox', accIdx: 3, slot: 'head', ox: 0, oy: -0.05, scale: 0.56, atlasKey: 'avatars', atlasIndex: 11, desc: '复古丝绒蝴蝶结，软萌又显气色' },
+    { id: 'AC05', name: '护眼蓝光镜', category: 'accessory', rarity: 'R', source: 'blindbox', accIdx: 4, slot: 'head', ox: 0, oy: 0.24, scale: 0.50, atlasKey: 'avatars', atlasIndex: 12, desc: '轻盈玳瑁防蓝光镜，看网课眼睛不累' },
+    { id: 'AC06', name: '招财小达摩', category: 'accessory', rarity: 'R', source: 'blindbox', accIdx: 5, slot: 'desk', ox: 0.20, oy: 0.75, scale: 0.36, atlasKey: 'avatars', atlasIndex: 13, desc: '逢考必过小红达摩，点睛许愿上岸' },
+    { id: 'AC07', name: '降噪猫耳耳机', category: 'accessory', rarity: 'SR', source: 'blindbox', accIdx: 6, slot: 'head', ox: 0, oy: -0.02, scale: 0.66, atlasKey: 'avatars', atlasIndex: 14, desc: '一键隔绝外界喧嚣，软萌猫耳超治愈' },
+    { id: 'AC08', name: '迷你小风扇', category: 'accessory', rarity: 'SR', source: 'blindbox', accIdx: 7, slot: 'desk', ox: 0.80, oy: 0.72, scale: 0.40, atlasKey: 'avatars', atlasIndex: 15, desc: '轻柔微风吹走犯困，夏日备考神器' },
 
     // 治愈桌宠 (4)
     { id: 'PT01', name: '橘猫团子', category: 'pet', rarity: 'SSR', source: 'checkin_day7', petIdx: 0, atlasKey: 'petsPlants', atlasIndex: 0, cheerAtlasIndex: 1, desc: '首轮签到第 7 天专属，暖呼呼陪你打盹踩奶' },
-    { id: 'PT02', name: '布偶奶盖', category: 'pet', rarity: 'SSR', source: 'gacha', petIdx: 1, atlasKey: 'petsPlants', atlasIndex: 2, cheerAtlasIndex: 3, desc: '蓝眼睛软毛布偶猫，安静趴在书本旁看你写字' },
-    { id: 'PT03', name: '招财小柯基', category: 'pet', rarity: 'SSR', source: 'gacha', petIdx: 2, atlasKey: 'petsPlants', atlasIndex: 4, cheerAtlasIndex: 5, desc: '短腿微笑小柯基，完成番茄就会摇尾巴欢呼' },
-    { id: 'PT04', name: '啃瓜子仓鼠', category: 'pet', rarity: 'SSR', source: 'gacha', petIdx: 3, atlasKey: 'petsPlants', atlasIndex: 6, cheerAtlasIndex: 7, desc: '圆滚滚金丝熊仓鼠，和你比赛谁先学完这一章' },
+    { id: 'PT02', name: '布偶奶盖', category: 'pet', rarity: 'SSR', source: 'blindbox', petIdx: 1, atlasKey: 'petsPlants', atlasIndex: 2, cheerAtlasIndex: 3, desc: '蓝眼睛软毛布偶猫，安静趴在书本旁看你写字' },
+    { id: 'PT03', name: '招财小柯基', category: 'pet', rarity: 'SSR', source: 'blindbox', petIdx: 2, atlasKey: 'petsPlants', atlasIndex: 4, cheerAtlasIndex: 5, desc: '短腿微笑小柯基，完成番茄就会摇尾巴欢呼' },
+    { id: 'PT04', name: '啃瓜子仓鼠', category: 'pet', rarity: 'SSR', source: 'blindbox', petIdx: 3, atlasKey: 'petsPlants', atlasIndex: 6, cheerAtlasIndex: 7, desc: '圆滚滚金丝熊仓鼠，和你比赛谁先学完这一章' },
 
-    // 书桌摆件 (16) - 完整对应 desk-props-sheet 16 格
+    // 书桌摆件 (16) - DP15/DP16 为 SR，盲盒池精确 8N/11R/9SR/3SSR
     { id: 'DP01', name: '奶油护眼台灯', category: 'deskProp', rarity: 'N', source: 'initial', slot: 'lamp', asmrType: 'lamp', atlasKey: 'deskProps', atlasIndex: 0, desc: '经典暖白护眼台灯，轻点切换柔光伴学' },
     { id: 'DP02', name: '热美式马克杯', category: 'deskProp', rarity: 'N', source: 'initial', slot: 'drink', asmrType: 'ice_cup', atlasKey: 'deskProps', atlasIndex: 1, desc: '冒着热气的早八美式，点一点抽暖心签' },
-    { id: 'DP03', name: '考研真题书堆', category: 'deskProp', rarity: 'N', source: 'gacha', slot: 'leftProp', asmrType: 'calendar', atlasKey: 'deskProps', atlasIndex: 2, desc: '贴满彩虹索引贴的真题册，满满安全感' },
-    { id: 'DP04', name: '复古铁皮笔筒', category: 'deskProp', rarity: 'N', source: 'gacha', slot: 'leftProp', asmrType: 'lamp', atlasKey: 'deskProps', atlasIndex: 3, desc: '装满荧光笔与中性笔，随手一抽就顺手' },
-    { id: 'DP05', name: '便利贴盒', category: 'deskProp', rarity: 'N', source: 'gacha', slot: 'rightProp', asmrType: 'calendar', atlasKey: 'deskProps', atlasIndex: 4, desc: '莫兰迪色系便利贴，随时记下灵感碎片' },
-    { id: 'DP06', name: '陶瓷水壶', category: 'deskProp', rarity: 'N', source: 'gacha', slot: 'drink', asmrType: 'ice_cup', atlasKey: 'deskProps', atlasIndex: 5, desc: '手绘碎花保温水壶，提醒每小时多喝温水' },
-    { id: 'DP07', name: '绿罩复古台灯', category: 'deskProp', rarity: 'R', source: 'gacha', slot: 'lamp', asmrType: 'lamp', atlasKey: 'deskProps', atlasIndex: 6, desc: '老图书馆经典翡翠绿灯罩，一秒拉满学术氛围' },
-    { id: 'DP08', name: '冰摇抹茶拿铁', category: 'deskProp', rarity: 'R', source: 'gacha', slot: 'drink', asmrType: 'ice_cup', atlasKey: 'deskProps', atlasIndex: 7, desc: '双层渐变冰抹茶，轻摇听见清脆冰块碰杯' },
-    { id: 'DP09', name: '翻页桌历', category: 'deskProp', rarity: 'R', source: 'gacha', slot: 'rightProp', asmrType: 'calendar', atlasKey: 'deskProps', atlasIndex: 8, desc: '木质小桌历，点击撕页听见治愈纸张沙沙声' },
-    { id: 'DP10', name: '护颈毛绒靠垫', category: 'deskProp', rarity: 'R', source: 'gacha', slot: 'leftProp', asmrType: 'hourglass', atlasKey: 'deskProps', atlasIndex: 9, desc: '软绵绵小熊靠垫，久坐也能舒舒服服' },
-    { id: 'DP11', name: '草莓牛奶盒', category: 'deskProp', rarity: 'R', source: 'gacha', slot: 'drink', asmrType: 'ice_cup', atlasKey: 'deskProps', atlasIndex: 10, desc: '日系粉嫩草莓牛奶，给枯燥刷题加一点甜' },
-    { id: 'DP12', name: '落日氛围灯', category: 'deskProp', rarity: 'SR', source: 'gacha', slot: 'lamp', asmrType: 'lamp', atlasKey: 'deskProps', atlasIndex: 11, desc: '橘粉色日落光晕洒满书桌，拍照巨出片' },
-    { id: 'DP13', name: '雪松香薰蜡烛', category: 'deskProp', rarity: 'SR', source: 'gacha', slot: 'rightProp', asmrType: 'hourglass', atlasKey: 'deskProps', atlasIndex: 12, desc: '琥珀玻璃罐木芯蜡烛，静心安神进入心流' },
-    { id: 'DP14', name: 'iPad 手写笔套装', category: 'deskProp', rarity: 'SR', source: 'gacha', slot: 'leftProp', asmrType: 'keyboard', atlasKey: 'deskProps', atlasIndex: 13, desc: '无纸化学习顶配，轻点触发清脆笔尖反馈' },
-    { id: 'DP15', name: '复古机械青轴键盘', category: 'deskProp', rarity: 'SSR', source: 'gacha', slot: 'leftProp', asmrType: 'keyboard', atlasKey: 'deskProps', atlasIndex: 14, desc: '奶白拼色复古键帽，轻敲响起解压青轴咔嗒声' },
-    { id: 'DP16', name: '星空玻璃沙漏', category: 'deskProp', rarity: 'SSR', source: 'gacha', slot: 'rightProp', asmrType: 'hourglass', atlasKey: 'deskProps', atlasIndex: 15, desc: '蓝金星沙缓缓流淌，翻转听见细腻落沙声' }
+    { id: 'DP03', name: '考研真题书堆', category: 'deskProp', rarity: 'N', source: 'blindbox', slot: 'leftProp', asmrType: 'calendar', atlasKey: 'deskProps', atlasIndex: 2, desc: '贴满彩虹索引贴的真题册，满满安全感' },
+    { id: 'DP04', name: '复古铁皮笔筒', category: 'deskProp', rarity: 'N', source: 'blindbox', slot: 'leftProp', asmrType: 'lamp', atlasKey: 'deskProps', atlasIndex: 3, desc: '装满荧光笔与中性笔，随手一抽就顺手' },
+    { id: 'DP05', name: '便利贴盒', category: 'deskProp', rarity: 'N', source: 'blindbox', slot: 'rightProp', asmrType: 'calendar', atlasKey: 'deskProps', atlasIndex: 4, desc: '莫兰迪色系便利贴，随时记下灵感碎片' },
+    { id: 'DP06', name: '陶瓷水壶', category: 'deskProp', rarity: 'N', source: 'blindbox', slot: 'drink', asmrType: 'ice_cup', atlasKey: 'deskProps', atlasIndex: 5, desc: '手绘碎花保温水壶，提醒每小时多喝温水' },
+    { id: 'DP07', name: '绿罩复古台灯', category: 'deskProp', rarity: 'R', source: 'blindbox', slot: 'lamp', asmrType: 'lamp', atlasKey: 'deskProps', atlasIndex: 6, desc: '老图书馆经典翡翠绿灯罩，一秒拉满学术氛围' },
+    { id: 'DP08', name: '冰摇抹茶拿铁', category: 'deskProp', rarity: 'R', source: 'blindbox', slot: 'drink', asmrType: 'ice_cup', atlasKey: 'deskProps', atlasIndex: 7, desc: '双层渐变冰抹茶，轻摇听见清脆冰块碰杯' },
+    { id: 'DP09', name: '翻页桌历', category: 'deskProp', rarity: 'R', source: 'blindbox', slot: 'rightProp', asmrType: 'calendar', atlasKey: 'deskProps', atlasIndex: 8, desc: '木质小桌历，点击撕页听见治愈纸张沙沙声' },
+    { id: 'DP10', name: '护颈毛绒靠垫', category: 'deskProp', rarity: 'R', source: 'blindbox', slot: 'leftProp', asmrType: 'hourglass', atlasKey: 'deskProps', atlasIndex: 9, desc: '软绵绵小熊靠垫，久坐也能舒舒服服' },
+    { id: 'DP11', name: '草莓牛奶盒', category: 'deskProp', rarity: 'R', source: 'blindbox', slot: 'drink', asmrType: 'ice_cup', atlasKey: 'deskProps', atlasIndex: 10, desc: '日系粉嫩草莓牛奶，给枯燥刷题加一点甜' },
+    { id: 'DP12', name: '落日氛围灯', category: 'deskProp', rarity: 'SR', source: 'blindbox', slot: 'lamp', asmrType: 'lamp', atlasKey: 'deskProps', atlasIndex: 11, desc: '橘粉色日落光晕洒满书桌，拍照巨出片' },
+    { id: 'DP13', name: '雪松香薰蜡烛', category: 'deskProp', rarity: 'SR', source: 'blindbox', slot: 'rightProp', asmrType: 'hourglass', atlasKey: 'deskProps', atlasIndex: 12, desc: '琥珀玻璃罐木芯蜡烛，静心安神进入心流' },
+    { id: 'DP14', name: 'iPad 手写笔套装', category: 'deskProp', rarity: 'SR', source: 'blindbox', slot: 'leftProp', asmrType: 'keyboard', atlasKey: 'deskProps', atlasIndex: 13, desc: '无纸化学习顶配，轻点触发清脆笔尖反馈' },
+    { id: 'DP15', name: '复古机械青轴键盘', category: 'deskProp', rarity: 'SR', source: 'blindbox', slot: 'leftProp', asmrType: 'keyboard', atlasKey: 'deskProps', atlasIndex: 14, desc: '奶白拼色复古键帽，轻敲响起解压青轴咔嗒声' },
+    { id: 'DP16', name: '星空玻璃沙漏', category: 'deskProp', rarity: 'SR', source: 'blindbox', slot: 'rightProp', asmrType: 'hourglass', atlasKey: 'deskProps', atlasIndex: 15, desc: '蓝金星沙缓缓流淌，翻转听见细腻落沙声' }
   ];
 
   var DESK_SLOTS_META = ['lamp', 'drink', 'leftProp', 'rightProp', 'pet', 'themeId'];
 
-  // 后期消耗黑洞：6 套付费桌面氛围桌垫（合计 3,600 币，纯 CSS/Canvas 零图片开销）
   var WORKBENCH_THEMES = [
     { id: 'TH01', name: '原木默认', price: 0, deskTop: '#DFC3A1', deskEdge: '#C7A27A', matColor: '#F6EADB', pattern: 'wood', desc: '温润自然原木纹理' },
     { id: 'TH02', name: '奶油格纹', price: 300, deskTop: '#EEDBC2', deskEdge: '#D2B592', matColor: '#FFF7EC', pattern: 'plaid', desc: '奶黄法式格纹桌垫' },
@@ -138,7 +137,6 @@
     { id: 'TH07', name: '暗夜星河', price: 1000, deskTop: '#333C57', deskEdge: '#22283C', matColor: '#414C6E', pattern: 'stars', desc: '深邃午夜星辰，点金闪烁' }
   ];
 
-  // 4 款限定出片印章（每款 400 币或 40 星尘，合计 1,600 币）
   var PHOTO_STAMPS = [
     { id: 'ST01', name: '上岸大吉', priceCoins: 400, priceShards: 40, color: '#D45745', sub: 'PASS 2026' },
     { id: 'ST02', name: '全科高分', priceCoins: 400, priceShards: 40, color: '#D98E2B', sub: 'TOP SCORE' },
@@ -161,27 +159,29 @@
     '满级挚友认证！小票底部已解锁我的专属签名脚印~'
   ];
 
-  // 3 组离线暗号（仅存加盐 FNV-1a 哈希，不存明文；合计 +260 币，不计入主图鉴 100%）
-  var SECRET_CODE_SALT = 'vsr_salt_v1_';
+  // 3 组离线暗号（加盐 FNV-1a 32-bit 哈希，严禁出现明文）
+  var SECRET_CODE_SALT = 'vsr11_salt_2026:';
   var SECRET_CODE_HASHES = [
-    { id: 'CODE_01', hash: 'cbe861d2', coins: 80, extraType: 'sticker', extraLabel: '限定上岸贴纸', msg: '暗号核对成功！获赠 80 专注币 + 限定上岸贴纸' },
-    { id: 'CODE_02', hash: '18db7484', coins: 80, extraType: 'snack', extraLabel: '桌宠零食罐×1', msg: '暗号核对成功！获赠 80 专注币 + 桌宠零食罐×1' },
-    { id: 'CODE_03', hash: 'd7631e58', coins: 100, extraType: 'receipt_badge', extraLabel: '小票角标「头号学友」', msg: '暗号核对成功！获赠 100 专注币 + 小票限定角标「头号学友」' }
+    { id: 'CODE_A', hash: 0x67a4294e, coins: 80, reward: { coins: 80, sticker: 'STK_CODE_A' }, msg: '暗号核对成功！获赠 80 专注币 + 限定上岸贴纸' },
+    { id: 'CODE_B', hash: 0x35369760, coins: 80, reward: { coins: 80, snacks: 1 }, msg: '暗号核对成功！获赠 80 专注币 + 桌宠零食罐×1' },
+    { id: 'CODE_C', hash: 0x3c545df4, coins: 100, reward: { coins: 100, badge: '头号学友' }, msg: '暗号核对成功！获赠 100 专注币 + 小票限定角标「头号学友」' }
   ];
 
-  // 8 档学霸段位（按生涯 totalMinutes）
   var STUDY_TIERS = [
-    { min: 0, name: '自习萌新', receiptTag: '元气开卷新人', color: '#8C9B7C' },
-    { min: 30, name: '课桌常客', receiptTag: '稳步进击课桌常客', color: '#6E9987' },
-    { min: 120, name: '心流学徒', receiptTag: '渐入佳境心流选手', color: '#5A8CA8' },
-    { min: 360, name: '番茄达人', receiptTag: '番茄收割机本机', color: '#D48A3B' },
-    { min: 900, name: '考场卷王', receiptTag: '悄悄惊艳所有人的卷王', color: '#C9654B' },
-    { min: 1800, name: '自律先锋', receiptTag: '人间清醒自律标杆', color: '#9E5D8E' },
-    { min: 3600, name: '通宵守夜人', receiptTag: '深夜卷王预备役', color: '#4A5B8C' },
-    { min: 6000, name: '图书馆传说', receiptTag: '图书馆永恒传说', color: '#C28B2A' }
+    { min: 0, name: '自习萌新', color: '#95A5A6', comment: '刚翻开第一页，书桌灯光已为你点亮~', receiptTag: '元气开卷新人' },
+    { min: 30, name: '课桌常客', color: '#5DADE2', comment: '坐得住半小时，就已经赢过拖延症啦', receiptTag: '稳步进击课桌常客' },
+    { min: 120, name: '心流学徒', color: '#48C9B0', comment: '逐渐进入无人打扰的专注小宇宙', receiptTag: '渐入佳境心流选手' },
+    { min: 360, name: '番茄达人', color: '#F5B041', comment: '一颗颗熟透的番茄，都是认真生活的证据', receiptTag: '番茄收割机本机' },
+    { min: 900, name: '考场卷王', color: '#EB984E', comment: '同桌都在偷偷看你的刷题背影', receiptTag: '悄悄惊艳所有人的卷王' },
+    { min: 1800, name: '自律先锋', color: '#E67E22', comment: '把枯燥的日常熬成稳定的掌控感', receiptTag: '人间清醒自律标杆' },
+    { min: 3600, name: '通宵守夜人', color: '#8E44AD', comment: '见过凌晨星空的自习室，终将迎来天亮', receiptTag: '深夜卷王预备役' },
+    { min: 6000, name: '图书馆传说', color: '#D4AC0D', comment: '自习室里的定海神针，全楼的学霸标杆！', receiptTag: '图书馆永恒传说' }
   ];
 
-  // 课间 5 分钟 16 款好运特调拉花（00:00~04:00 必出隐藏款 index 15 深夜温牛奶）
+  var STUDY_PERCENT_ANCHORS = [
+    [0, 5], [30, 28], [120, 52], [360, 74], [900, 88], [1800, 94], [3600, 98], [6000, 99.5]
+  ];
+
   var BREAK_DRINKS = [
     { id: 'DR01', name: '桂花拿铁', cupColor: '#E8C496', foamColor: '#FFF7E8', note: '秋风桂花落杯中，今天题感顺得像开挂' },
     { id: 'DR02', name: '冰摇西柚美式', cupColor: '#E97D66', foamColor: '#FFE5D9', note: '清爽西柚赶走困意，下一轮继续冲刺' },
@@ -217,28 +217,27 @@
     { x: 0.50, y: 0.18 }, { x: 0.48, y: 0.16 }, { x: 0.50, y: 0.19 }, { x: 0.50, y: 0.15 }
   ];
 
-  // 签到表：首轮 510 币等价 + Day 7 专属橘猫(不进盲盒池)；循环 680 币等价
+  // 签到表：仅纯币日可分享翻倍；券日与 Day 7 猫日分享固定补 +40 币
   var CHECKIN_REWARDS_ROUND1 = [
-    { day: 1, coins: 50, tickets: 0, petId: null, label: '50 专注币' },
-    { day: 2, coins: 60, tickets: 0, petId: null, label: '60 专注币' },
-    { day: 3, coins: 0, tickets: 1, petId: null, label: '盲盒券 ×1' },
-    { day: 4, coins: 80, tickets: 0, petId: null, label: '80 专注币' },
-    { day: 5, coins: 40, tickets: 1, petId: null, label: '盲盒券×1 + 40币' },
-    { day: 6, coins: 100, tickets: 0, petId: null, label: '100 专注币' },
-    { day: 7, coins: 0, tickets: 0, petId: 'PT01', doubleBonusCoins: 80, label: 'SSR 橘猫团子' }
+    { day: 1, coins: 50, tickets: 0, petId: null, pureCoin: true, label: '50 专注币' },
+    { day: 2, coins: 60, tickets: 0, petId: null, pureCoin: true, label: '60 专注币' },
+    { day: 3, coins: 0, tickets: 1, petId: null, pureCoin: false, shareBonusCoins: 40, label: '盲盒券 ×1' },
+    { day: 4, coins: 80, tickets: 0, petId: null, pureCoin: true, label: '80 专注币' },
+    { day: 5, coins: 40, tickets: 1, petId: null, pureCoin: false, shareBonusCoins: 40, label: '盲盒券×1 + 40币' },
+    { day: 6, coins: 100, tickets: 0, petId: null, pureCoin: true, label: '100 专注币' },
+    { day: 7, coins: 0, tickets: 0, petId: 'PT01', pureCoin: false, shareBonusCoins: 40, label: 'SSR 橘猫团子' }
   ];
 
   var CHECKIN_REWARDS_LOOP = [
-    { day: 1, coins: 50, tickets: 0, petId: null, label: '50 专注币' },
-    { day: 2, coins: 60, tickets: 0, petId: null, label: '60 专注币' },
-    { day: 3, coins: 0, tickets: 1, petId: null, label: '盲盒券 ×1' },
-    { day: 4, coins: 80, tickets: 0, petId: null, label: '80 专注币' },
-    { day: 5, coins: 0, tickets: 1, petId: null, label: '盲盒券 ×1' },
-    { day: 6, coins: 100, tickets: 0, petId: null, label: '100 专注币' },
-    { day: 7, coins: 120, tickets: 1, petId: null, label: '盲盒券×1 + 120币' }
+    { day: 1, coins: 50, tickets: 0, petId: null, pureCoin: true, label: '50 专注币' },
+    { day: 2, coins: 60, tickets: 0, petId: null, pureCoin: true, label: '60 专注币' },
+    { day: 3, coins: 0, tickets: 1, petId: null, pureCoin: false, shareBonusCoins: 40, label: '盲盒券 ×1' },
+    { day: 4, coins: 80, tickets: 0, petId: null, pureCoin: true, label: '80 专注币' },
+    { day: 5, coins: 0, tickets: 1, petId: null, pureCoin: false, shareBonusCoins: 40, label: '盲盒券 ×1' },
+    { day: 6, coins: 100, tickets: 0, petId: null, pureCoin: true, label: '100 专注币' },
+    { day: 7, coins: 120, tickets: 1, petId: null, pureCoin: false, shareBonusCoins: 40, label: '盲盒券×1 + 120币' }
   ];
 
-  // 8 个图鉴宝箱（合计 1,120 币）
   var COMPENDIUM_MILESTONES = [
     { id: 'CM_AV_50', category: 'avatar', ratio: 0.5, coins: 60, title: '角色收集达 50%' },
     { id: 'CM_AV_100', category: 'avatar', ratio: 1.0, coins: 150, title: '角色图鉴全收集' },
@@ -250,7 +249,7 @@
     { id: 'CM_DP_100', category: 'deskProp', ratio: 1.0, coins: 250, title: '书桌摆件全收集' }
   ];
 
-  // 18 项纯游玩可满成就（短期 5 项 190 + 中期 8 项 920 + 长期/隐藏 5 项 950 = 2,060 币）
+  // 18 项纯游玩成就（阶梯成就显式声明 prereqId 门控，连签读 maxStreakDays）
   var ACHIEVEMENTS = [
     // 短期 5 项 (190)
     { id: 'ACH_LAMP', group: 'short', title: '开灯入座', desc: '轻点台灯切换一次暖光', metric: 'lampToggles', target: 1, coins: 30, hidden: false },
@@ -261,19 +260,19 @@
 
     // 中期阶梯链 8 项 (920)
     { id: 'ACH_MIN_60', group: 'mid', title: '渐入佳境', desc: '累计专注满 60 分钟', metric: 'totalMinutes', target: 60, coins: 60, hidden: false },
-    { id: 'ACH_MIN_300', group: 'mid', title: '稳步前行', desc: '累计专注满 300 分钟', metric: 'totalMinutes', target: 300, coins: 120, hidden: false },
-    { id: 'ACH_MIN_1000', group: 'mid', title: '千分沉淀', desc: '累计专注满 1000 分钟', metric: 'totalMinutes', target: 1000, coins: 200, hidden: false },
+    { id: 'ACH_MIN_300', group: 'mid', prereqId: 'ACH_MIN_60', title: '稳步前行', desc: '累计专注满 300 分钟', metric: 'totalMinutes', target: 300, coins: 120, hidden: false },
+    { id: 'ACH_MIN_1000', group: 'mid', prereqId: 'ACH_MIN_300', title: '千分沉淀', desc: '累计专注满 1000 分钟', metric: 'totalMinutes', target: 1000, coins: 200, hidden: false },
     { id: 'ACH_TOM_5', group: 'mid', title: '番茄新手', desc: '累计收获 5 颗完整番茄', metric: 'totalTomatoes', target: 5, coins: 60, hidden: false },
-    { id: 'ACH_TOM_25', group: 'mid', title: '番茄大户', desc: '累计收获 25 颗完整番茄', metric: 'totalTomatoes', target: 25, coins: 150, hidden: false },
+    { id: 'ACH_TOM_25', group: 'mid', prereqId: 'ACH_TOM_5', title: '番茄大户', desc: '累计收获 25 颗完整番茄', metric: 'totalTomatoes', target: 25, coins: 150, hidden: false },
     { id: 'ACH_PULL_10', group: 'mid', title: '书桌收藏家', desc: '累计开启 10 次盲盒', metric: 'totalPulls', target: 10, coins: 80, hidden: false },
-    { id: 'ACH_PULL_30', group: 'mid', title: '氛围改造王', desc: '累计开启 30 次盲盒', metric: 'totalPulls', target: 30, coins: 150, hidden: false },
+    { id: 'ACH_PULL_30', group: 'mid', prereqId: 'ACH_PULL_10', title: '氛围改造王', desc: '累计开启 30 次盲盒', metric: 'totalPulls', target: 30, coins: 150, hidden: false },
     { id: 'ACH_DRINKS_8', group: 'mid', title: '特调品鉴师', desc: '解锁 8 款不同课间特调', metric: 'unlockedDrinksCount', target: 8, coins: 100, hidden: false },
 
     // 长期 & 隐藏 5 项 (950)
-    { id: 'ACH_MIN_3000', group: 'long', title: '三千时光', desc: '累计专注满 3000 分钟，解锁金章', metric: 'totalMinutes', target: 3000, coins: 300, badge: 'gold_medal', hidden: false },
-    { id: 'ACH_STREAK_7', group: 'long', title: '七日习惯', desc: '连续学习打卡 7 天', metric: 'streakDays', target: 7, coins: 150, hidden: false },
-    { id: 'ACH_STREAK_21', group: 'long', title: '二十一天蜕变', desc: '连续学习打卡 21 天，解锁金框', metric: 'streakDays', target: 21, coins: 300, badge: 'gold_frame', hidden: false },
-    { id: 'ACH_NIGHT_OWL', group: 'hidden', title: '见过凌晨两点的自习室', desc: '凌晨 00:00~04:00 完成 ≥25 分钟专注', metric: 'nightSessions', target: 1, coins: 120, badge: 'moon_stamp', hidden: true },
+    { id: 'ACH_MIN_3000', group: 'long', prereqId: 'ACH_MIN_1000', title: '三千时光', desc: '累计专注满 3000 分钟，解锁金章', metric: 'totalMinutes', target: 3000, coins: 300, stampId: 'ST_GOLD', hidden: false },
+    { id: 'ACH_STREAK_7', group: 'long', title: '七日习惯', desc: '最高连续学习打卡 7 天', metric: 'maxStreakDays', target: 7, coins: 150, hidden: false },
+    { id: 'ACH_STREAK_21', group: 'long', prereqId: 'ACH_STREAK_7', title: '二十一天蜕变', desc: '最高连续学习打卡 21 天，解锁金框', metric: 'maxStreakDays', target: 21, coins: 300, frameId: 'FR_GOLD_21', hidden: false },
+    { id: 'ACH_NIGHT_OWL', group: 'hidden', title: '见过凌晨两点的自习室', desc: '凌晨 00:00~04:00 完成 ≥25 分钟专注', metric: 'nightSessions', target: 1, coins: 120, stampId: 'ST_MOON', hidden: true },
     { id: 'ACH_PET_50', group: 'hidden', title: '被桌宠治愈的 50 次', desc: '累计摸桌宠互动满 50 次', metric: 'petTaps', target: 50, coins: 80, hidden: true }
   ];
 
@@ -288,7 +287,6 @@
     exchangeShards: { N: 5, R: 15, SR: 50, SSR: 150 }
   };
 
-  // 8 套无黑话发笔记模板（正文末尾 \n\n#云端自习室）
   var NOTE_TEMPLATES = [
     {
       title: '今日份自习室打卡！{min}分钟达成',
@@ -358,10 +356,7 @@
     '谢谢你！有同桌陪着真的不孤单！'
   ];
 
-  // 200 个小红书原生风格去重昵称池（绝不出现 AI/机器人/编号后缀）
-  // 备考上岸(40) + 生活美食(50) + momo/网感(45) + 萌宠治愈(35) + 英文混搭(30) = 200
   var BOT_NICKNAMES = [
-    // 1. 备考上岸 (40)
     '阿圆要上岸', '肖四背完了吗', '高数别挂我', '一志愿必胜', '行测上八十',
     '申论写满格', '早八必胜客', '六级一次过', '雅思七点五', '教资面试稳过',
     '法考冲鸭', '考研政治小能手', '线代救救我', '概率论不难', '英一阅读全对',
@@ -370,8 +365,6 @@
     '今天背完三单元', '托福分手成功', '医学狗在背书', '法学生不脱发', '会计分录大师',
     '计算机考研人', '新传背书机器', '教育学上岸啦', '经济数学冲刺', '建筑快题手',
     '汉硕冲刺日记', '临床规培加油', '选调生预备役', '图书馆占座王', '自习室常驻民',
-
-    // 2. 生活美食 (50)
     '一颗西柚', '冰美式续命中', '半糖去冰芋泥', '焦糖烤布蕾', '抹茶千层控',
     '生椰拿铁真爱', '桂花酒酿丸子', '草莓大福团子', '厚蛋烧加芝士', '杨枝甘露少冰',
     '烤红薯暖手', '海盐卷面包', '青提气泡水', '桃子乌龙茶', '热可可加奶盖',
@@ -382,8 +375,6 @@
     '豆乳盒子控', '提拉米苏微苦', '伯爵红茶司康', '蓝莓山药泥', '椰子鸡汤底',
     '红豆双皮奶', '烤棉花糖吐司', '牛油果奶昔', '冰镇酸梅汤', '山楂小糖葫芦',
     '糯米糍软乎乎', '可颂配黄油', '桂花酸奶碗', '苹果派刚出炉', '焦糖布丁摇摇',
-
-    // 3. momo / 网感氛围 (45)
     'momo在自习', '晚风吹过小院', '橘子汽水气泡', '林间小鹿酱', '慢热小行星',
     '今天也要开心呀', '不熬夜挑战中', '云朵收集癖', '落日飞行日记', '窗边听雨人',
     '电量百分百', '松弛感练习生', '早睡失败选手', '星河滚烫', '人间小甜饼',
@@ -393,8 +384,6 @@
     '一只路过的云', '海盐味晚风', '白日梦想家', '失眠飞行员', '银河邮递员',
     '慢吞吞小蜗牛', '快乐星球居民', '温柔半两', '折纸飞机去远方', '青柠味夏天',
     '山野雾气散了', '满船清梦压星河', '热忱不减', '顺风顺水顺财神', '把日子过成诗',
-
-    // 4. 萌宠治愈 (35)
     '橘猫团子妈', '养一只布偶', '困困熊', '小狗不emo', '柯基小短腿',
     '芝士柴犬', '三花猫猫头', '德文卷毛控', '仓鼠囤粮中', '垂耳兔软软',
     '水豚噜噜', '小熊猫滚滚', '萨摩耶微笑', '银渐层糯米', '金渐层招财',
@@ -402,8 +391,6 @@
     '边牧太聪明', '蓝猫胖墩墩', '缅因大猫猫', '龙猫躲雨中', '刺猬小球球',
     '小鸭子嘎嘎', '企鹅摇摇摆摆', '海獭手拉手', '树懒慢慢来', '小狐狸打盹',
     '猫爪肉垫控', '摇尾巴小柴', '呼噜噜小奶猫', '兔子警官', '小熊软糖派',
-
-    // 5. 英文混搭 (30)
     'Luna在看书', 'Kiki_study', 'Nora写论文', 'Milo喝拿铁', 'Chloe冲雅思',
     'Leo刷算法', 'Mia的书桌', 'Aria早起中', 'Lucas学英语', 'Zoey记笔记',
     'Eva听雨声', 'Owen写代码', 'Iris背专业课', 'Noah在图书馆', 'Ruby冲期末',
@@ -414,8 +401,10 @@
 
   var DEFAULT_PROFILE = {
     schemaVersion: 1,
+    nickname: '',
     coins: 0,
     tickets: 1,
+    snacks: 0,
     avatar: { avatarId: 0, accId: 0, petId: null, petAffinity: {} },
     desk: {
       lampOn: true,
@@ -423,17 +412,22 @@
       themeId: 'TH01',
       ownedThemes: ['TH01'],
       ownedStamps: [],
+      ownedFrames: [],
+      ownedStickers: [],
+      ownedReceiptBadges: [],
       selectedStamp: null,
       slots: { lamp: 'DP01', drink: 'DP02', leftProp: null, rightProp: null },
       flagText: '今天也要认真专注呀',
       countdown: { title: '', targetDate: '' }
     },
-    room: { board: 1, subRoom: 0, roomNo: 101, preferOffline: false },
+    room: { mode: 'public_board', board: 1, lastPublicBoard: 1, subRoom: 0, roomNo: 101, preferOffline: false },
     focus: {
       firstFocusDone: false,
       totalMinutes: 0,
       totalTomatoes: 0,
       todayDate: '',
+      lastRankDateBj: '',
+      todayRankMinutesBj: 0,
       todayMinutes: 0,
       todayCoinsEarned: 0,
       todayFirstTomatoDone: false,
@@ -446,7 +440,10 @@
       lastDoubleDate: '',
       checkedInDate: '',
       streakDays: 0,
+      maxStreakDays: 0,
       brokenStreakPrev: 0,
+      brokenDate: '',
+      brokenDays: 0,
       repairedInRound: false,
       lastSeenAt: 0
     },
@@ -462,13 +459,7 @@
       unlockedIds: [],
       claimedIds: []
     },
-    growth: {
-      followGuideMuted: false,
-      redeemedCodes: [],
-      notesPostedCount: 0,
-      invitedBuddy: null,
-      receiptBadge: ''
-    },
+    growth: { followGuideMuted: false, redeemedCodes: [], notesPostedCount: 0, invitedBuddy: null },
     settings: {
       muted: false,
       haptic: true,
@@ -480,59 +471,55 @@
 
   function deepClone(obj) {
     if (obj === null || typeof obj !== 'object') return obj;
-    if (Array.isArray(obj)) {
-      var arr = [];
-      for (var i = 0; i < obj.length; i += 1) arr.push(deepClone(obj[i]));
-      return arr;
-    }
-    var out = {};
-    var keys = Object.keys(obj);
-    for (var k = 0; k < keys.length; k += 1) {
-      out[keys[k]] = deepClone(obj[keys[k]]);
-    }
-    return out;
+    return JSON.parse(JSON.stringify(obj));
   }
 
-  function deepMergeDefaults(defaults, raw) {
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-      return deepClone(defaults);
+  function deepMergeDefaults(def, raw) {
+    if (def === null) {
+      if (raw === null || raw === undefined) return null;
+      if (typeof raw === 'string') return raw;
+      if (typeof raw === 'object') return JSON.parse(JSON.stringify(raw));
+      return null;
     }
-    var result = deepClone(defaults);
-    var keys = Object.keys(result);
+    if (typeof def === 'number') {
+      return (typeof raw === 'number' && Number.isFinite(raw)) ? raw : def;
+    }
+    if (typeof def === 'string') {
+      return (typeof raw === 'string') ? raw : def;
+    }
+    if (typeof def === 'boolean') {
+      return (typeof raw === 'boolean') ? raw : def;
+    }
+    if (Array.isArray(def)) {
+      return Array.isArray(raw) ? raw.slice() : def.slice();
+    }
+    if (Object.keys(def).length === 0) {
+      return (raw && typeof raw === 'object' && !Array.isArray(raw)) ? JSON.parse(JSON.stringify(raw)) : {};
+    }
+    var out = {};
+    var src = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+    var keys = Object.keys(def);
     for (var i = 0; i < keys.length; i += 1) {
-      var key = keys[i];
-      if (!Object.prototype.hasOwnProperty.call(raw, key) || raw[key] === undefined) continue;
-      var defVal = result[key];
-      var rawVal = raw[key];
-      if (Array.isArray(defVal)) {
-        result[key] = Array.isArray(rawVal) ? deepClone(rawVal) : deepClone(defVal);
-      } else if (defVal !== null && typeof defVal === 'object') {
-        if (rawVal !== null && typeof rawVal === 'object' && !Array.isArray(rawVal)) {
-          if (Object.keys(defVal).length === 0) {
-            result[key] = deepClone(rawVal);
-          } else {
-            result[key] = deepMergeDefaults(defVal, rawVal);
-          }
-        }
-      } else if (rawVal !== null || defVal === null) {
-        result[key] = rawVal;
-      }
+      var k = keys[i];
+      out[k] = deepMergeDefaults(def[k], src[k]);
     }
-    return result;
+    return out;
   }
 
   function migrateProfile(raw) {
     var merged = deepMergeDefaults(DEFAULT_PROFILE, raw || {});
     merged.schemaVersion = 1;
-    // 确保初始 4 件始终解锁
     var baseUnlocked = ['AV01', 'AC01', 'DP01', 'DP02'];
     for (var i = 0; i < baseUnlocked.length; i += 1) {
-      if (merged.compendium.unlockedIds.indexOf(baseUnlocked[i]) === -1) {
+      if (merged.compendium.unlockedIds.indexOf(baseUnlocked[i]) < 0) {
         merged.compendium.unlockedIds.push(baseUnlocked[i]);
       }
     }
-    if (merged.desk.ownedThemes.indexOf('TH01') === -1) {
+    if (merged.desk.ownedThemes.indexOf('TH01') < 0) {
       merged.desk.ownedThemes.unshift('TH01');
+    }
+    if (merged.checkin.streakDays > merged.checkin.maxStreakDays) {
+      merged.checkin.maxStreakDays = merged.checkin.streakDays;
     }
     return merged;
   }
@@ -547,7 +534,7 @@
   function getGachaPoolItems() {
     var list = [];
     for (var i = 0; i < ITEMS.length; i += 1) {
-      if (ITEMS[i].source === 'gacha') list.push(ITEMS[i]);
+      if (ITEMS[i].source === 'blindbox') list.push(ITEMS[i]);
     }
     return list;
   }
@@ -586,6 +573,7 @@
     SECRET_CODE_SALT: SECRET_CODE_SALT,
     SECRET_CODE_HASHES: SECRET_CODE_HASHES,
     STUDY_TIERS: STUDY_TIERS,
+    STUDY_PERCENT_ANCHORS: STUDY_PERCENT_ANCHORS,
     BREAK_DRINKS: BREAK_DRINKS,
     MIDNIGHT_WINDOW: MIDNIGHT_WINDOW,
     COUNTDOWN_LIMITS: COUNTDOWN_LIMITS,
@@ -601,6 +589,7 @@
     CHEER_REPLIES: CHEER_REPLIES,
     BOT_NICKNAMES: BOT_NICKNAMES,
     DEFAULT_PROFILE: DEFAULT_PROFILE,
+    deepMergeDefaults: deepMergeDefaults,
     migrateProfile: migrateProfile,
     deepClone: deepClone,
     getItemById: getItemById,

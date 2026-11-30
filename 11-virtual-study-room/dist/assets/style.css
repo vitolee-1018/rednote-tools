@@ -237,13 +237,16 @@ button:active { transform: scale(0.96); }
 }
 .hold-text { position: relative; z-index: 1; }
 
-/* 横屏立桌双栏壳（Chrome 61 兼容） */
+/* 横屏立桌双栏壳（Chrome 61 兼容，顺时针 90deg 后避让右侧原生 ··· 胶囊与左侧 Home Indicator） */
 .stage-shell.is-landscape-rotated {
   position: fixed;
   top: 50%;
   left: 50%;
   width: var(--app-height, 100vh);
   height: var(--app-width, 100vw);
+  padding-right: var(--header-safe-top, 88px);
+  padding-left: env(safe-area-inset-bottom, 20px);
+  box-sizing: border-box;
   transform: translate(-50%, -50%) rotate(90deg);
   transform-origin: center center;
 }

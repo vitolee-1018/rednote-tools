@@ -389,13 +389,13 @@
     drawRoundedRect(ctx, x + 6, y + h * 0.66, w - 12, h * 0.14, 6);
     ctx.fill();
 
-    // 桌宠贴纸
-    if (seatData.petFlag) {
-      var petId = seatData.petId || 'PT01';
-      var petObj = Catalog ? Catalog.getItemById(petId) : null;
+    // 桌宠贴纸（优先精确还原 seatData.petId，无 petId 时按 petFlag===1 回退 PT01）
+    var seatPetId = seatData.petId || (seatData.petFlag ? 'PT01' : null);
+    if (seatPetId) {
+      var petObj = Catalog ? Catalog.getItemById(seatPetId) : null;
       var petDrawn = petObj && drawAtlasCell(ctx, 'petsPlants', petObj.atlasIndex, x + w - 28, y + h * 0.48, 24, 24);
       if (!petDrawn) {
-        drawFallbackPet(ctx, petId, x + w - 16, y + h * 0.60, 9, false);
+        drawFallbackPet(ctx, seatPetId, x + w - 16, y + h * 0.60, 9, false);
       }
     }
 
@@ -581,16 +581,36 @@
     }
     hitZones.push(plantBox);
 
-    // 4. 桌宠槽位
-    var petId = profile.avatar && profile.avatar.petId;
-    var petBox = { id: 'pet', propId: petId, x: x + w * 0.57, y: y + h * 0.26, w: 58, h: 58 };
-    if (petId) {
-      var petObj = Catalog ? Catalog.getItemById(petId) : null;
-      var petIdx = petObj ? (state.petCheering ? petObj.cheerAtlasIndex : petObj.atlasIndex) : 0;
-      if (!petObj || !drawAtlasCell(ctx, 'petsPlants', petIdx, petBox.x, petBox.y, petBox.w, petBox.h)) {
-        drawFallbackPet(ctx, petId, petBox.x + 29, petBox.y + 32, 22, !!state.petCheering);
+    // 4. 桌宠槽位（无个人桌宠时默认绘制「自习室值班橘猫」，首日即可摸踩奶）
+    var petId = (profile.avatar && profile.avatar.petId) || null;
+    var displayPetId = petId || 'PT01';
+    var petBox = { id: 'pet', propId: displayPetId, isDutyCat: !petId, x: x + w * 0.57, y: y + h * 0.26, w: 58, h: 58 };
+    var petObj = Catalog ? Catalog.getItemById(displayPetId) : null;
+    var petIdx = petObj ? (state.petCheering ? petObj.cheerAtlasIndex : petObj.atlasIndex) : 0;
+    if (!petObj || !drawAtlasCell(ctx, 'petsPlants', petIdx, petBox.x, petBox.y, petBox.w, petBox.h)) {
+      drawFallbackPet(ctx, displayPetId, petBox.x + 29, petBox.y + 32, 22, !!state.petCheering);
+    }
+    hitZones.push(petBox);
+
+    // 4.5 桌面饰品第 5 锚点（AC03 闹钟 / AC06 达摩 / AC08 小风扇）
+    var accIdx = (profile.avatar && typeof profile.avatar.accId === 'number') ? profile.avatar.accId : 0;
+    var accItem = Catalog && Catalog.ITEMS ? Catalog.ITEMS[8 + accIdx] : null;
+    if (accItem && accItem.slot === 'desk') {
+      var accBox = { id: 'deskAcc', propId: accItem.id, x: x + w * 0.14, y: y + h * 0.54, w: 42, h: 42 };
+      if (!drawAtlasCell(ctx, 'avatars', accItem.atlasIndex, accBox.x, accBox.y, accBox.w, accBox.h)) {
+        ctx.fillStyle = '#FFE8C8';
+        ctx.strokeStyle = '#5B3E2B';
+        ctx.lineWidth = 1.6;
+        drawRoundedRect(ctx, accBox.x + 4, accBox.y + 4, 34, 34, 8);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#5B3E2B';
+        ctx.font = 'bold 10px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(accItem.name.slice(0, 2), accBox.x + 21, accBox.y + 21);
       }
-      hitZones.push(petBox);
+      hitZones.push(accBox);
     }
 
     // 5. 饮品槽位

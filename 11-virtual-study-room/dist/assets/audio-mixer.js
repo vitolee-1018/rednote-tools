@@ -32,18 +32,27 @@
   ];
   var MUSICBOX_NOTES = [523.25, 587.33, 659.25, 783.99, 880.00, 1046.50, 880.00, 659.25];
 
-  function applyCrossfadeLoop(buffer, fadeSec) {
+  function applyCrossfadeLoop(audioCtx, buffer, fadeSec) {
     if (!buffer || typeof buffer.getChannelData !== 'function') return buffer;
-    var data = buffer.getChannelData(0);
-    var fadeSamples = Math.min(Math.floor((fadeSec || 0.4) * buffer.sampleRate), Math.floor(data.length / 4));
-    var len = data.length;
-    for (var i = 0; i < fadeSamples; i += 1) {
-      var t = i / fadeSamples;
-      var fadeIn = Math.sin(t * Math.PI * 0.5);
-      var fadeOut = Math.cos(t * Math.PI * 0.5);
-      data[i] = data[i] * fadeIn + data[len - fadeSamples + i] * fadeOut;
+    var src = buffer.getChannelData(0);
+    var fadeSamples = Math.min(Math.floor((fadeSec || 0.4) * buffer.sampleRate), Math.floor(src.length / 4));
+    var outLen = src.length - fadeSamples;
+    if (!audioCtx || typeof audioCtx.createBuffer !== 'function' || outLen <= 0) {
+      return buffer;
     }
-    return buffer;
+    var outBuf = audioCtx.createBuffer(1, outLen, buffer.sampleRate);
+    var dst = outBuf.getChannelData(0);
+    for (var i = 0; i < outLen; i += 1) {
+      if (i < fadeSamples) {
+        var t = i / fadeSamples;
+        var fadeIn = Math.sin(t * Math.PI * 0.5);
+        var fadeOut = Math.cos(t * Math.PI * 0.5);
+        dst[i] = src[i] * fadeIn + src[outLen + i] * fadeOut;
+      } else {
+        dst[i] = src[i];
+      }
+    }
+    return outBuf;
   }
 
   function createNoiseBuffer(audioCtx, type, durationSec) {
@@ -92,7 +101,7 @@
         }
       }
     }
-    return applyCrossfadeLoop(buffer, 0.35);
+    return applyCrossfadeLoop(audioCtx, buffer, 0.35);
   }
 
   function ensureContext() {
@@ -137,8 +146,6 @@
       var src = ctx.createBufferSource();
       src.buffer = buf;
       src.loop = true;
-      src.loopStart = 0;
-      src.loopEnd = Math.max(0.5, buf.duration - 0.35);
 
       var filter = ctx.createBiquadFilter();
       filter.type = filterType;
@@ -434,12 +441,20 @@
     }
   }
 
+  function hasActiveTrack() {
+    if (!ctx) return false;
+    var v = currentPrefs.volumes || {};
+    return (v.music || 0) > 0.01 || (v.rain || 0) > 0.01 || (v.page || 0) > 0.01 || (v.fire || 0) > 0.01 || (v.clock || 0) > 0.01;
+  }
+
   var AudioMixer = {
     SCHEDULER_INTERVAL_MS: SCHEDULER_INTERVAL_MS,
     SCHEDULE_AHEAD_SEC: SCHEDULE_AHEAD_SEC,
     applyCrossfadeLoop: applyCrossfadeLoop,
     unlockAndApply: unlockAndApply,
     applyVolumes: applyVolumes,
+    stopScheduler: stopScheduler,
+    hasActiveTrack: hasActiveTrack,
     playDeskPropAsmr: playDeskPropAsmr,
     playUiClick: playUiClick,
     playCheer: playCheer,

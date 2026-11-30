@@ -4,11 +4,10 @@
   var Catalog = global.StudyCatalog || (typeof require === 'function' ? require('./catalog.js') : null);
 
   var BUILDING_OVERFLOW_THRESHOLD = 36;
-  var CROCKFORD_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-  var WEATHER_LIST = ['morning', 'rain', 'sunset', 'night'];
-  var PET_IDS = [null, 'PT01', 'PT02', 'PT03', 'PT04'];
+  var INVITE_B32_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+  var INVITE_WEATHERS = ['morning', 'rain', 'sunset', 'night'];
+  var INVITE_PET_IDS = [null, 'PT01', 'PT02', 'PT03', 'PT04'];
 
-  // 24 小时自然学习流量权重（0点起，早8点~280人，午14点~950人，晚22点~2400人）
   var HOURLY_WEIGHTS = [
     42, 30, 22, 18, 16, 20, 48, 84,
     112, 128, 122, 108, 78, 96, 134, 146,
@@ -17,9 +16,7 @@
 
   function clampInt(val, min, max) {
     var n = Math.floor(Number(val) || 0);
-    if (n < min) return min;
-    if (n > max) return max;
-    return n;
+    return Math.max(min, Math.min(max, n));
   }
 
   function pad2(n) {
@@ -74,7 +71,7 @@
   }
 
   // =========================================================
-  // 1. 20-bit 排行榜位图编解码（严禁 statusId=3，范围 [4096, 986111]）
+  // 1. 20-bit 排行榜位图编解码（[4096, 986111]，禁用 statusId=3）
   // =========================================================
   function encodeRoomHeartbeat(params, nowMs) {
     var p = params || {};
@@ -108,12 +105,12 @@
   }
 
   // =========================================================
-  // 2. 房号解析、真人过滤（selfScore 精确排重）与双层溢流路由
+  // 2. 房号解析、真人过滤与双层溢流路由
   // =========================================================
   function parseRoomNo(rawRoomNo) {
-    var cleaned = String(rawRoomNo || '').trim();
-    if (!/^\d{3}$/.test(cleaned)) return null;
-    var n = parseInt(cleaned, 10);
+    var s = String(rawRoomNo || '').trim().toUpperCase();
+    if (!/^\d{3}$/.test(s)) return null;
+    var n = Number(s);
     if (n >= 501 && n <= 599) {
       return { mode: 'overflow_ai', roomNo: n, board: 0, subRoom: n - 501 };
     }
@@ -123,18 +120,24 @@
     return { mode: 'public_board', roomNo: n, board: buildingIdx, subRoom: roomSlot };
   }
 
-  function getStudyTagForRoom(roomNo, seedVal) {
-    var parsed = parseRoomNo(roomNo);
-    var board = (parsed && parsed.board >= 1 && parsed.board <= 4)
-      ? parsed.board
-      : ((Math.abs(Number(roomNo) || 1) % 4) + 1);
-    var b = Catalog ? Catalog.getBuildingByBoard(board) : { studyTags: ['专注学习'] };
-    var tags = (b && b.studyTags && b.studyTags.length) ? b.studyTags : ['专注学习'];
-    return tags[Math.abs(seedVal) % tags.length];
+  function resolveRoomOrInviteInput(rawInput) {
+    var room = parseRoomNo(rawInput);
+    if (room) return { type: 'room', room: room };
+    var buddy = decodeBuddyInviteCode(rawInput);
+    if (buddy) return { type: 'invite', buddy: buddy };
+    return null;
   }
 
-  function extractActiveRealUsers(rankList, subRoom, nowMs, selfScore) {
-    var curTick = getBeijingParts(nowMs).tick6;
+  function getStudyTagForSeat(board, dateKey, nickname) {
+    var safeBoard = (board >= 1 && board <= 4) ? board : ((fnv1a32(String(dateKey) + ':' + String(nickname)) % 4) + 1);
+    var b = Catalog ? Catalog.getBuildingByBoard(safeBoard) : { studyTags: ['专注学习'] };
+    var tags = (b && b.studyTags && b.studyTags.length) ? b.studyTags : ['专注学习'];
+    return tags[fnv1a32(String(dateKey) + '_' + String(nickname)) % tags.length];
+  }
+
+  function extractActiveRealUsers(rankList, board, subRoom, nowMs, selfScore) {
+    var bj = getBeijingParts(nowMs);
+    var curTick = bj.tick6;
     var active = [];
     var skippedSelf = false;
     var list = Array.isArray(rankList) ? rankList : [];
@@ -150,27 +153,32 @@
       if (!d) continue;
       if (curTick - d.tick6 > 3 || d.tick6 > curTick + 1) continue;
       if (d.subRoom !== subRoom) continue;
+      var nick = String(row.nickname || '匿名同桌').slice(0, 12);
       active.push({
         uid: 'real_' + i + '_' + (row.nickname || 'anon'),
-        nickname: String(row.nickname || '匿名同桌').slice(0, 12),
+        nickname: nick,
         isReal: true,
+        studyTag: getStudyTagForSeat(board, bj.dateKey, row.nickname || 'anon'),
         avatarId: d.avatarId,
         accId: d.accId,
         statusId: d.statusId,
         petFlag: d.petFlag,
         petId: d.petFlag ? 'PT01' : null,
-        studyTag: getStudyTagForRoom(100 + subRoom + 1, i + rawScore),
         lastTick6: d.tick6
       });
     }
     return active;
   }
 
-  function routeRoomAllocation(fetchRes, targetBuilding, nowMs, requestedSubRoom) {
+  function calcOverflowRoomNo(dateKey, targetBuilding, requestedSubRoom) {
+    var seed = 'overflow_' + dateKey + '_' + (targetBuilding || 1) + '_' + (requestedSubRoom != null ? requestedSubRoom : 'auto');
+    return 501 + (fnv1a32(seed) % 99);
+  }
+
+  function routeRoomAllocation(fetchRes, targetBuilding, nowMs, requestedSubRoom, selfScore) {
     var bIdx = clampInt(targetBuilding || 1, 1, 4);
     var bj = getBeijingParts(nowMs);
-    var overflowSeed = 'overflow_' + bj.dateKey + '_' + bIdx + '_' + (requestedSubRoom != null ? requestedSubRoom : 'auto');
-    var deterministicAiNo = 501 + (fnv1a32(overflowSeed) % 99);
+    var deterministicAiNo = calcOverflowRoomNo(bj.dateKey, bIdx, requestedSubRoom);
 
     if (!fetchRes || !fetchRes.ok) {
       return { mode: 'overflow_ai', roomNo: deterministicAiNo, board: 0, subRoom: deterministicAiNo - 501, requestedFull: false };
@@ -178,9 +186,15 @@
     var counts = [0, 0, 0, 0, 0, 0, 0, 0];
     var totalActive = 0;
     var curTick = bj.tick6;
+    var skippedSelf = false;
     var list = Array.isArray(fetchRes.list) ? fetchRes.list : [];
     for (var idx = 0; idx < list.length; idx += 1) {
-      var d = decodeRoomHeartbeat(list[idx] && list[idx].score);
+      var rawScore = Number(list[idx] && list[idx].score) || 0;
+      if (!skippedSelf && selfScore > 0 && rawScore === selfScore) {
+        skippedSelf = true;
+        continue;
+      }
+      var d = decodeRoomHeartbeat(rawScore);
       if (d && curTick - d.tick6 <= 3 && d.tick6 <= curTick + 1) {
         counts[d.subRoom] += 1;
         totalActive += 1;
@@ -227,7 +241,7 @@
   }
 
   // =========================================================
-  // 3. 200 昵称无差别人机调度与 6 席混排算法
+  // 3. 200 昵称无差别人机调度与 6 席混排（含 usedToday 跨轮换去重）
   // =========================================================
   function getTargetRoomOccupancy(minuteOfDay, seed) {
     var h = (Number(minuteOfDay) || 0) / 60;
@@ -243,9 +257,10 @@
 
   function stepBotLifecycle(botPoolState, roomNo, dateKey, nowMs) {
     var ts = typeof nowMs === 'number' ? nowMs : Date.now();
-    var prev = (botPoolState && botPoolState.roomNo === roomNo && botPoolState.dateKey === dateKey)
+    var sameRoomDay = !!(botPoolState && botPoolState.roomNo === roomNo && botPoolState.dateKey === dateKey);
+    var prev = sameRoomDay
       ? botPoolState
-      : { roomNo: roomNo, dateKey: dateKey, seq: 0, bots: [] };
+      : { roomNo: roomNo, dateKey: dateKey, seq: 0, bots: [], usedToday: {} };
 
     var alive = [];
     for (var i = 0; i < prev.bots.length; i += 1) {
@@ -253,13 +268,9 @@
       if (!b || ts >= b.leaveAt) continue;
       var elapsedMin = Math.floor((ts - b.joinedAt) / 60000);
       var statusId = b.baseStatusId || 0;
-      // 每隔 20~25 分钟短暂切 2~4 分钟喝水休息
       var cyclePos = elapsedMin % 27;
-      if (cyclePos >= 24) {
-        statusId = 2;
-      } else if (elapsedMin >= 15 && b.sprintLikely) {
-        statusId = 1;
-      }
+      if (cyclePos >= 24) statusId = 2;
+      else if (elapsedMin >= 15 && b.sprintLikely) statusId = 1;
       alive.push({
         uid: b.uid,
         nickname: b.nickname,
@@ -280,16 +291,17 @@
       roomNo: roomNo,
       dateKey: dateKey,
       seq: prev.seq || 0,
-      bots: alive
+      bots: alive,
+      usedToday: prev.usedToday || {}
     };
   }
 
-  function pickOrSpawnBot(botPoolState, usedNames, roomNo, dateKey, nowMs) {
+  function pickOrSpawnBot(botPoolState, activeSeatNames, usedToday, roomNo, dateKey, nowMs) {
     var ts = typeof nowMs === 'number' ? nowMs : Date.now();
-    // 优先复用当前池中未上座且未重名的在座人机
+    // 优先复用当前活跃池中不在席且未与 activeSeatNames 冲突的人机
     for (var i = 0; i < botPoolState.bots.length; i += 1) {
       var existing = botPoolState.bots[i];
-      if (!usedNames[existing.nickname]) {
+      if (!activeSeatNames[existing.nickname]) {
         return existing;
       }
     }
@@ -301,12 +313,14 @@
     var pickedName = nicknames[startIdx];
     for (var attempt = 0; attempt < nicknames.length; attempt += 1) {
       var cand = nicknames[(startIdx + attempt) % nicknames.length];
-      if (!usedNames[cand]) {
+      if (!activeSeatNames[cand] && !usedToday[cand]) {
         pickedName = cand;
         break;
       }
     }
-    var stayMin = 20 + Math.floor(rng() * 36); // 20~55 分钟自然流转
+    var parsed = parseRoomNo(roomNo);
+    var board = parsed && parsed.board ? parsed.board : ((roomNo % 4) + 1);
+    var stayMin = 20 + Math.floor(rng() * 36);
     var hasPet = rng() < 0.35;
     var petIdx = 1 + Math.floor(rng() * 4);
     var newBot = {
@@ -319,8 +333,8 @@
       baseStatusId: rng() < 0.2 ? 1 : 0,
       sprintLikely: rng() < 0.45,
       petFlag: hasPet ? 1 : 0,
-      petId: hasPet ? PET_IDS[petIdx] : null,
-      studyTag: getStudyTagForRoom(roomNo, seed),
+      petId: hasPet ? INVITE_PET_IDS[petIdx] : null,
+      studyTag: getStudyTagForSeat(board, dateKey, pickedName),
       joinedAt: ts - Math.floor(rng() * 12) * 60000,
       leaveAt: ts + stayMin * 60000
     };
@@ -335,13 +349,18 @@
     var neededCompanions = Math.max(1, Math.min(5, targetTotal - 1));
 
     var nextPool = stepBotLifecycle(botPoolState, roomNo, bj.dateKey, ts);
+    if (nextPool.dateKey !== bj.dateKey) {
+      nextPool.dateKey = bj.dateKey;
+      nextPool.usedToday = {};
+    }
+
     var companions = [];
-    var usedNames = {};
+    var activeSeatNames = {};
 
     if (invitedBuddy) {
       var buddyCopy = {
         uid: invitedBuddy.uid || 'buddy_0',
-        nickname: String(invitedBuddy.nickname || '专属同桌').slice(0, 12),
+        nickname: String(invitedBuddy.nickname || '专属同桌').slice(0, 14),
         isReal: true,
         isInvitedBuddy: true,
         avatarId: clampInt(invitedBuddy.avatarId, 0, 7),
@@ -349,34 +368,37 @@
         statusId: clampInt(invitedBuddy.statusId, 0, 2),
         petFlag: invitedBuddy.petId ? 1 : 0,
         petId: invitedBuddy.petId || null,
-        studyTag: invitedBuddy.flag ? String(invitedBuddy.flag).slice(0, 10) : getStudyTagForRoom(roomNo, 0),
+        studyTag: invitedBuddy.flag ? String(invitedBuddy.flag).slice(0, 10) : getStudyTagForSeat(1, bj.dateKey, invitedBuddy.nickname || 'buddy'),
         flag: invitedBuddy.flag || '',
         msg: invitedBuddy.msg || '',
         slots: invitedBuddy.slots || null,
         weather: invitedBuddy.weather || null
       };
       companions.push(buddyCopy);
-      usedNames[buddyCopy.nickname] = true;
+      activeSeatNames[buddyCopy.nickname] = true;
     }
 
     var reals = Array.isArray(realUsers) ? realUsers : [];
     for (var i = 0; i < reals.length && companions.length < 5; i += 1) {
       var u = reals[i];
       if (!u) continue;
+      // 仅跳过与 0 号位专属同桌重名者，绝不误删同房同名真人（如两位 momo）
+      if (invitedBuddy && u.nickname === invitedBuddy.nickname) continue;
       companions.push(u);
-      usedNames[u.nickname] = true;
+      activeSeatNames[u.nickname] = true;
     }
 
     while (companions.length < neededCompanions) {
-      var bot = pickOrSpawnBot(nextPool, usedNames, roomNo, bj.dateKey, ts);
+      var bot = pickOrSpawnBot(nextPool, activeSeatNames, nextPool.usedToday, roomNo, bj.dateKey, ts);
       companions.push(bot);
-      usedNames[bot.nickname] = true;
+      activeSeatNames[bot.nickname] = true;
+      nextPool.usedToday[bot.nickname] = true;
     }
 
     return {
       seats: companions,
-      realCountInRoom: reals.length + 1,
-      totalInRoom: companions.length + 1,
+      occupiedCount: companions.length + 1,
+      realCountInRoom: Math.min(6, reals.length + 1),
       botPoolState: nextPool
     };
   }
@@ -401,107 +423,86 @@
   }
 
   // =========================================================
-  // 5. 6 位 Crockford Base32 同桌邀请码（30-bit 含 CRC-4）
-  //    board(2b) | subRoom(3b) | avatar(3b) | acc(3b) | pet(3b) | weather(2b) | seed(10b) | crc4(4b)
+  // 5. 6 位 Crockford Base32 同桌邀请码（30-bit 标准 LFSR CRC-5，多项式 0x05）
+  //    board(2b) | subRoom(3b) | avatar(3b) | acc(3b) | pet(3b) | weather(2b) | seed(9b) | crc5(5b)
   // =========================================================
-  function computeCrc4(val26) {
-    var crc = 0x5;
-    for (var i = 25; i >= 0; i -= 1) {
-      var bit = (val26 >>> i) & 1;
-      var top = (crc >>> 3) & 1;
-      crc = ((crc << 1) & 0xF) | bit;
-      if (top) crc ^= 0x3;
+  function calcCrc5(payload25) {
+    var crc = 0;
+    for (var i = 24; i >= 0; i -= 1) {
+      var bit = (payload25 >>> i) & 1;
+      var fb = ((crc >>> 4) ^ bit) & 1;
+      crc = ((crc << 1) & 31) ^ (fb ? 0x05 : 0);
     }
-    for (var j = 0; j < 4; j += 1) {
-      var top2 = (crc >>> 3) & 1;
-      crc = (crc << 1) & 0xF;
-      if (top2) crc ^= 0x3;
-    }
-    return crc & 0xF;
-  }
-
-  function petIdToCodeIndex(petId) {
-    for (var i = 1; i < PET_IDS.length; i += 1) {
-      if (PET_IDS[i] === petId) return i;
-    }
-    return 0;
-  }
-
-  function weatherToCodeIndex(weather) {
-    var idx = WEATHER_LIST.indexOf(weather);
-    return idx >= 0 ? idx : 0;
+    return crc & 31;
   }
 
   function encodeBuddyInviteCode(data) {
     var d = data || {};
-    var board0 = clampInt((d.board || 1) - 1, 0, 3);
-    var subRoom = clampInt(d.subRoom, 0, 7);
-    var avatarId = clampInt(d.avatarId, 0, 7);
-    var accId = clampInt(d.accId, 0, 7);
-    var petCode = typeof d.pet === 'number' ? clampInt(d.pet, 0, 4) : petIdToCodeIndex(d.petId);
-    var weatherCode = typeof d.weather === 'number' ? clampInt(d.weather, 0, 3) : weatherToCodeIndex(d.weather);
-    var seed = clampInt(d.seed, 0, 1023);
+    var safeBoard = (d.board >= 1 && d.board <= 4)
+      ? d.board
+      : ((d.lastPublicBoard >= 1 && d.lastPublicBoard <= 4) ? d.lastPublicBoard : 1);
+    var boardBits = clampInt(safeBoard - 1, 0, 3);
+    var subRoomBits = clampInt((d.subRoom || 0) % 8, 0, 7);
+    var avatarBits = clampInt(d.avatarId, 0, 7);
+    var accBits = clampInt(d.accId, 0, 7);
+    var petIdx = typeof d.pet === 'number' ? d.pet : INVITE_PET_IDS.indexOf(d.petId || null);
+    var petBits = clampInt(petIdx >= 0 ? petIdx : 0, 0, 4);
+    var weatherIdx = typeof d.weather === 'number' ? d.weather : INVITE_WEATHERS.indexOf(d.weather || 'morning');
+    var weatherBits = clampInt(weatherIdx >= 0 ? weatherIdx : 0, 0, 3);
+    var seedBits = clampInt(d.seed, 0, 511);
 
-    // 26-bit payload:
-    // [25..24] board0(2) | [23..21] subRoom(3) | [20..18] avatar(3) | [17..15] acc(3) |
-    // [14..12] pet(3)    | [11..10] weather(2) | [9..0]   seed(10)
-    var val26 = ((board0 & 3) << 24)
-      | ((subRoom & 7) << 21)
-      | ((avatarId & 7) << 18)
-      | ((accId & 7) << 15)
-      | ((petCode & 7) << 12)
-      | ((weatherCode & 3) << 10)
-      | (seed & 1023);
-    var crc4 = computeCrc4(val26);
-    var packed30 = ((val26 >>> 0) * 16) + crc4;
-
-    var chars = [];
-    for (var i = 5; i >= 0; i -= 1) {
-      var chunk = Math.floor(packed30 / Math.pow(32, i)) & 31;
-      chars.push(CROCKFORD_ALPHABET.charAt(chunk));
+    var payload25 = (
+      (boardBits << 23) |
+      (subRoomBits << 20) |
+      (avatarBits << 17) |
+      (accBits << 14) |
+      (petBits << 11) |
+      (weatherBits << 9) |
+      seedBits
+    ) >>> 0;
+    var packed30 = ((payload25 << 5) | calcCrc5(payload25)) >>> 0;
+    var code = '';
+    for (var i = 0; i < 6; i += 1) {
+      code += INVITE_B32_ALPHABET.charAt((packed30 >>> (25 - i * 5)) & 31);
     }
-    return chars.join('');
+    return code;
   }
 
   function decodeBuddyInviteCode(rawCode) {
-    var cleaned = String(rawCode || '').toUpperCase().replace(/[\s-]/g, '');
-    if (cleaned.length !== 6) return null;
-    // Crockford 容错映射：O->0, I/L->1
-    cleaned = cleaned.replace(/O/g, '0').replace(/[IL]/g, '1');
+    var clean = String(rawCode || '').trim().toUpperCase().replace(/[\s-]/g, '').replace(/[OIL]/g, function (ch) {
+      return ch === 'O' ? '0' : '1';
+    });
+    if (clean.length !== 6) return null;
     var packed30 = 0;
     for (var i = 0; i < 6; i += 1) {
-      var idx = CROCKFORD_ALPHABET.indexOf(cleaned.charAt(i));
+      var idx = INVITE_B32_ALPHABET.indexOf(clean.charAt(i));
       if (idx < 0) return null;
-      packed30 = packed30 * 32 + idx;
+      packed30 = ((packed30 << 5) | idx) >>> 0;
     }
-    var crc4 = packed30 & 0xF;
-    var val26 = Math.floor(packed30 / 16) >>> 0;
-    if (computeCrc4(val26) !== crc4) return null;
+    var payload25 = packed30 >>> 5;
+    if ((packed30 & 31) !== calcCrc5(payload25)) return null;
 
-    var board = ((val26 >>> 24) & 3) + 1;
-    var subRoom = (val26 >>> 21) & 7;
-    var avatarId = (val26 >>> 18) & 7;
-    var accId = (val26 >>> 15) & 7;
-    var petCode = (val26 >>> 12) & 7;
-    var weatherCode = (val26 >>> 10) & 3;
-    var seed = val26 & 1023;
-
-    if (petCode > 4) return null;
-    var petId = PET_IDS[petCode] || null;
-    var nicknames = (Catalog && Catalog.BOT_NICKNAMES) ? Catalog.BOT_NICKNAMES : ['专属同桌'];
+    var board = ((payload25 >>> 23) & 3) + 1;
+    var subRoom = (payload25 >>> 20) & 7;
+    var seed = payload25 & 511;
+    var petBits = (payload25 >>> 11) & 7;
+    if (petBits > 4) return null;
+    var petId = INVITE_PET_IDS[petBits] || null;
+    var nicknames = (Catalog && Catalog.BOT_NICKNAMES) ? Catalog.BOT_NICKNAMES : ['阿圆要上岸'];
     return {
-      code: cleaned,
+      code: clean,
       board: board,
       subRoom: subRoom,
       roomNo: board * 100 + (subRoom + 1),
-      avatarId: avatarId,
-      accId: accId,
-      pet: petCode,
+      avatarId: (payload25 >>> 17) & 7,
+      accId: (payload25 >>> 14) & 7,
+      pet: petBits,
       petId: petId,
       petFlag: petId ? 1 : 0,
-      weather: WEATHER_LIST[weatherCode] || 'morning',
+      weather: INVITE_WEATHERS[(payload25 >>> 9) & 3] || 'morning',
       seed: seed,
-      nickname: '同桌·' + nicknames[seed % nicknames.length].slice(0, 6),
+      nickname: '同桌邀请 · ' + nicknames[seed % nicknames.length],
+      moodIdx: (seed >> 7) & 3,
       statusId: 0
     };
   }
@@ -509,24 +510,25 @@
   // =========================================================
   // 6. 评论区招学习搭子精简快照（JSON < 420 Bytes）
   // =========================================================
-  function buildBuddyCommentSnapshot(profile, focusMin, noteMsg, nickname) {
+  function buildBuddyCommentSnapshot(profile, focusMin, noteMsg, nicknameOverride) {
     var p = profile || {};
     var av = p.avatar || {};
     var dk = p.desk || {};
     var sl = dk.slots || {};
     var rm = p.room || {};
     var roomNo = rm.roomNo || ((rm.board || 1) * 100 + ((rm.subRoom || 0) + 1));
+    var nick = nicknameOverride || p.nickname || '云端学友';
     return {
       v: 1,
       roomNo: roomNo,
       avatarId: clampInt(av.avatarId, 0, 7),
       accId: clampInt(av.accId, 0, 7),
       petId: av.petId || null,
-      weather: WEATHER_LIST.indexOf(dk.weather) >= 0 ? dk.weather : 'morning',
+      weather: INVITE_WEATHERS.indexOf(dk.weather) >= 0 ? dk.weather : 'morning',
       sl: [sl.lamp || 'DP01', sl.drink || 'DP02', sl.leftProp || null, sl.rightProp || null],
       flag: String(dk.flagText || '一起专心学习').slice(0, 24),
       msg: String(noteMsg || '来坐我旁边一起专注 25 分钟吧！').slice(0, 24),
-      nickname: String(nickname || '云端同桌').slice(0, 12),
+      nickname: String(nick).slice(0, 12),
       focusMin: Math.max(5, Math.min(180, Math.round(Number(focusMin) || 25)))
     };
   }
@@ -535,7 +537,7 @@
     if (!rawSnapshot || typeof rawSnapshot !== 'object') return null;
     if (rawSnapshot.v !== 1) return null;
     var parsedRoom = parseRoomNo(rawSnapshot.roomNo);
-    var petId = PET_IDS.indexOf(rawSnapshot.petId) > 0 ? rawSnapshot.petId : null;
+    var petId = INVITE_PET_IDS.indexOf(rawSnapshot.petId) > 0 ? rawSnapshot.petId : null;
     var sl = Array.isArray(rawSnapshot.sl) ? rawSnapshot.sl.slice(0, 4) : ['DP01', 'DP02', null, null];
     return {
       uid: 'snapshot_buddy',
@@ -546,7 +548,7 @@
       accId: clampInt(rawSnapshot.accId, 0, 7),
       petId: petId,
       petFlag: petId ? 1 : 0,
-      weather: WEATHER_LIST.indexOf(rawSnapshot.weather) >= 0 ? rawSnapshot.weather : 'morning',
+      weather: INVITE_WEATHERS.indexOf(rawSnapshot.weather) >= 0 ? rawSnapshot.weather : 'morning',
       slots: { lamp: sl[0] || 'DP01', drink: sl[1] || 'DP02', leftProp: sl[2] || null, rightProp: sl[3] || null },
       flag: String(rawSnapshot.flag || '一起专心学习').slice(0, 24),
       msg: String(rawSnapshot.msg || '来坐我旁边一起专注 25 分钟吧！').slice(0, 24),
@@ -563,7 +565,6 @@
   function getDailyStickyNotes(dateKey, playerFlag) {
     var pool = (Catalog && Catalog.STICKY_NOTE_POOL) ? Catalog.STICKY_NOTE_POOL.slice() : ['今天也要认真专注呀'];
     var rng = createMulberry32(fnv1a32('sticky_' + String(dateKey || '20260101')));
-    // Fisher-Yates 部分洗牌取 6 张
     var count = Math.min(6, pool.length);
     var notes = [];
     for (var i = 0; i < count; i += 1) {
@@ -603,13 +604,17 @@
     encodeRoomHeartbeat: encodeRoomHeartbeat,
     decodeRoomHeartbeat: decodeRoomHeartbeat,
     parseRoomNo: parseRoomNo,
+    resolveRoomOrInviteInput: resolveRoomOrInviteInput,
+    getStudyTagForSeat: getStudyTagForSeat,
     extractActiveRealUsers: extractActiveRealUsers,
+    calcOverflowRoomNo: calcOverflowRoomNo,
     routeRoomAllocation: routeRoomAllocation,
     getTargetRoomOccupancy: getTargetRoomOccupancy,
     stepBotLifecycle: stepBotLifecycle,
     pickOrSpawnBot: pickOrSpawnBot,
     composeRoomSeats: composeRoomSeats,
     calcTodayStudyStats: calcTodayStudyStats,
+    calcCrc5: calcCrc5,
     encodeBuddyInviteCode: encodeBuddyInviteCode,
     decodeBuddyInviteCode: decodeBuddyInviteCode,
     buildBuddyCommentSnapshot: buildBuddyCommentSnapshot,
