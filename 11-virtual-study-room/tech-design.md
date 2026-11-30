@@ -68,13 +68,14 @@ flowchart TD
 ```js
 // 4 栋楼 × 8 间子房 = 32 间真实房号映射
 const BUILDINGS = [
-  { board: 1, prefix: 1, name: '考研考公冲刺楼', defaultWeather: 'morning', tag: '备考' },
-  { board: 2, prefix: 2, name: '高校期末图书馆', defaultWeather: 'rain',    tag: '期末' },
-  { board: 3, prefix: 3, name: '深夜居家办公屋', defaultWeather: 'night',   tag: '办公' },
-  { board: 4, prefix: 4, name: '雅思英语打卡角', defaultWeather: 'sunset',  tag: '语言' }
+  { board: 1, prefix: 1, name: '考研考公冲刺楼', defaultWeather: 'morning', tag: '备考', studyTags: ['考研政治', '行测刷题', '申论背诵', '专业课'] },
+  { board: 2, prefix: 2, name: '高校期末图书馆', defaultWeather: 'rain',    tag: '期末', studyTags: ['高数刷题', '六级词汇', '期末论文', '线代复盘'] },
+  { board: 3, prefix: 3, name: '深夜居家办公屋', defaultWeather: 'night',   tag: '办公', studyTags: ['周报整理', '写代码', '副业剪辑', '复盘PPT'] },
+  { board: 4, prefix: 4, name: '雅思英语打卡角', defaultWeather: 'sunset',  tag: '语言', studyTags: ['雅思口语', '外刊精读', '听力精听', '托福写作'] }
 ];
 // 房号规则：roomNo = building.prefix * 100 + (subRoom + 1)
 // 例如：board=2, subRoom=4 -> 房号 205
+const STICKY_NOTE_POOL = [ /* 24 张高共鸣学习便签池（由 FNV-1a + Mulberry32 每日确定性轮换 6 张） */ ];
 
 // 36 件主图鉴（4 初始免费 + 1 首轮 Day 7 签到专属不进盲盒池 + 31 盲盒常驻池 [8N / 11R / 7SR / 5SSR]）
 const ITEMS = [
@@ -382,6 +383,14 @@ function decodeBuddyInviteCode(code) { /* CRC-4 校验通过即还原好友形�
 // { v: 1, roomNo: 102, avatarId: 3, accId: 4, petId: 'PT02', weather: 'rain', flag: '高数刷完两章', nickname: '阿圆要上岸', focusMin: 25 }
 function buildBuddyCommentSnapshot(profile, focusMin) { /* 裁剪 flag<=24字 / nickname<=12字，确保 <= 420 Bytes */ }
 function parseLaunchBuddySnapshot(rawSnapshot) { /* 校验 v===1，返回锁定 0 号专属同桌位的 buddy 对象 */ }
+
+// 每日便利贴墙（基于北京时间 YYYYMMDD 经 FNV-1a + Mulberry32 确定性轮换 6 张 + 玩家 Flag 第 7 张）
+function getDailyStickyNotes(dateKey, playerFlag) {
+  // var rng = mulberry32(fnv1a32('sticky_' + dateKey)); 抽取 6 张 STICKY_NOTE_POOL + 追加 playerFlag
+}
+
+// 同桌送星光延迟回礼（延迟 2.5~6.0s，65% 概率回礼气泡，定时器纳入 runtime.cheerReplyTimers 统一清理）
+function scheduleCheerBack(seatData, onReply, rng) { /* setTimeout(..., 2500 + rng() * 3500) */ }
 ```
 
 ---
