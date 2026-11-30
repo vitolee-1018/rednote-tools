@@ -1,6 +1,6 @@
 # 《云端自习室·陪学打卡屋》详细技术设计文档（Tech Design）
 
-> **对应需求文档**：[design.md](./design.md) (V1.3)  
+> **对应需求文档**：[design.md](./design.md) (V1.4)  
 > **运行基线**：小红书小工具离线 H5 容器（零外链、零 `.mp3/.wav`、ES2017 / Android Chrome 61 / iOS WKWebView、复用 `shared/xhs-bridge.js` & `shared/ui-icons.js`）  
 > **架构目标**：全模块纯逻辑与 DOM/Canvas 视图彻底解耦；所有纯逻辑引擎（模块 1~4）支持在 Node.js 零依赖直跑自动化单测。
 
@@ -10,13 +10,13 @@
 
 ```text
 11-virtual-study-room/
-├── design.md                      # 需求与玩法定稿文档 (V1.3)
+├── design.md                      # 需求与玩法定稿文档 (V1.4)
 ├── tech-design.md                 # 本技术设计文档
 ├── dist/
 │   ├── index.html                 # Zero-JS 首屏静态可见壳 + defer 脚本引入（严禁内联脚本）
 │   └── assets/
 │       ├── style.css              # Chrome 61 基线样式（禁 inset:0 / flex gap）
-│       ├── xhs-bridge.js          # [自动同步] 小红书端能力桥接真源
+│       ├── xhs-bridge.js          # [自动同步] 小红书端能力桥接真源（Stage 2 新增只读方法 fetchRankListOnly）
 │       ├── ui-icons.js            # [自动同步] 极简公共图标真源
 │       ├── catalog.js             # [模块 1] 静态数据配置 + 200 真实感昵称池
 │       ├── room-sync-engine.js    # [模块 2] 32 房位图编解码 + 200 昵称无差别人机 + 6 位同桌码
@@ -96,12 +96,26 @@ const BOT_NICKNAMES = [
 
 ---
 
-### 模块 2：32 房位图编解码与无差别人机调度引擎（`room-sync-engine.js`）
+### 模块 2：32 房位图编解码、溢流路由与无差别人机调度引擎（`room-sync-engine.js`）
 
-**职责**：① 20-bit 排行榜位图编解码；② 32 间房号解析与自动防扎堆分房；③ 真人列表过滤 + 18 分钟超时离座；④ **200 昵称无差别人机生命周期状态机**；⑤ 首页「今日学习人数 & 房间数」确定性计算；⑥ 6 位同桌邀请码编解码。
+**职责**：① 20-bit 排行榜位图编解码（`statusId` 仅 `0~2`，自然 18 分钟 TTL 过期）；② 32 间公房（`101~408`）与 `501~599` 云端静音自习间双层溢流路由；③ 真人列表过滤 + `selfScore` 精准排重；④ **200 昵称无差别人机生命周期状态机**；⑤ 首页「今日学习人数 & 房间数」确定性计算；⑥ 6 位同桌邀请码编解码。
 
-#### 2.1 核心位图编解码（严格 `< 999,999`，绝不为 `0`）
+#### 2.0 公共层增量接口契约（`shared/xhs-bridge.js`）
+Stage 2 编码时在 `shared/xhs-bridge.js` 新增轻量只读方法并执行 `node scripts/sync-shared.mjs` 同步全仓：
 ```js
+// shared/xhs-bridge.js 增量方法（立省 50% 读榜 QPS）
+async function fetchRankListOnly(board, period, forceRefresh) {
+  // 复用 canUseLeaderboard / rankCache(45s) / rankCooldownUntil(2009) / callWith2002Backoff
+  // 仅调用 miniTool.getRankList({ board: b, period: p })，彻底跳过无用的 getMyRank
+  // 返回 { ok: true, cached, list } 或 { ok: false, reason, errCode }
+}
+```
+> **榜单展示隔离红线**：`board: 1~4`（固定 `period: 'day'`）仅作后台 32 房通信通道，**绝不对玩家外露榜单数字**；排行榜弹窗 UI **仅展示 `board: 5` 学霸榜**。
+
+#### 2.1 核心位图编解码（无 `statusId=3`，严格 `[4096, 986111] < 999,999`）
+```js
+var BUILDING_OVERFLOW_THRESHOLD = 36; // 单楼活跃真人阈值（留 20% 离座 TTL 缓冲，公房理论上限 32×6=192）
+
 function getBeijingParts(nowMs) {
   var bj = new Date((nowMs || Date.now()) + 8 * 3600000);
   var y = bj.getUTCFullYear();
@@ -116,13 +130,13 @@ function getBeijingParts(nowMs) {
 }
 
 // 编码：score = (tick6 + 1) * 4096 + payload12
-// 范围：[4096, 987135] —— 永不为 0，且严格 < 999,999
+// 取消 statusId=3 离座写入，范围：[4096, 986111] —— 永不为 0，严格 < 999,999
 function encodeRoomHeartbeat(params, nowMs) {
-  var tick6 = getBeijingParts(nowMs).tick6;
-  var statusId = clampInt(params.statusId, 0, 3); // b11..b10（3=离开置顶，同格立刻覆盖生效！）
-  var subRoom  = clampInt(params.subRoom,  0, 7); // b9..b7（每栋楼 8 间房）
-  var avatarId = clampInt(params.avatarId, 0, 7); // b6..b4（8 款完整可爱角色）
-  var accId    = clampInt(params.accId,    0, 7); // b3..b1（8 款独立饰品）
+  var tick6 = getBeijingParts(nowMs).tick6;       // 0 ~ 239
+  var statusId = clampInt(params.statusId, 0, 2); // b11..b10: 0=专注 1=冲刺 2=课间喝水（禁用 3）
+  var subRoom  = clampInt(params.subRoom,  0, 7); // b9..b7: 每栋楼 8 间房
+  var avatarId = clampInt(params.avatarId, 0, 7); // b6..b4: 8 款完整可爱角色
+  var accId    = clampInt(params.accId,    0, 7); // b3..b1: 8 款独立饰品
   var petFlag  = params.petFlag ? 1 : 0;          // b0
 
   var payload12 = (statusId << 10) | (subRoom << 7) | (avatarId << 4) | (accId << 1) | petFlag;
@@ -131,12 +145,14 @@ function encodeRoomHeartbeat(params, nowMs) {
 
 function decodeRoomHeartbeat(score) {
   var s = Math.floor(Number(score) || 0);
-  if (s < 4096 || s > 987135) return null;
+  if (s < 4096 || s > 986111) return null;
   var tick6 = Math.floor(s / 4096) - 1;
   var p = s & 4095;
+  var statusId = (p >> 10) & 3;
+  if (statusId > 2) return null; // 兼容兜底：剔除非法状态 3
   return {
     tick6: tick6,
-    statusId: (p >> 10) & 3,
+    statusId: statusId,
     subRoom:  (p >> 7)  & 7,
     avatarId: (p >> 4)  & 7,
     accId:    (p >> 1)  & 7,
@@ -145,32 +161,39 @@ function decodeRoomHeartbeat(score) {
 }
 ```
 
-#### 2.2 房号解析、自动防扎堆分房 & 真人筛选
+#### 2.2 房号解析、双层溢流路由 & `selfScore` 精准排重
 ```js
-// 解析用户输入房号（101~108, 201~208, 301~308, 401~408）
+// 解析用户输入房号：支持 101~408（公房）与 501~599（云端静音自习间）
 function parseRoomNo(rawRoomNo) {
   var n = parseInt(String(rawRoomNo || '').trim(), 10);
+  if (n >= 501 && n <= 599) {
+    return { mode: 'overflow_ai', roomNo: n, board: 0, subRoom: n - 501 };
+  }
   var buildingIdx = Math.floor(n / 100); // 1 ~ 4
   var roomSlot = (n % 100) - 1;          // 0 ~ 7
   if (buildingIdx < 1 || buildingIdx > 4 || roomSlot < 0 || roomSlot > 7) return null;
-  return { roomNo: n, board: buildingIdx, subRoom: roomSlot };
+  return { mode: 'public_board', roomNo: n, board: buildingIdx, subRoom: roomSlot };
 }
 
-// 过滤某栋楼拉回来的 getRankList，筛出指定 subRoom 的当前在座真人
-function extractActiveRealUsers(rankList, subRoom, nowMs, selfNickname) {
+// 过滤某栋楼拉回来的 getRankList，筛出指定 subRoom 的当前在座真人（仅用 selfScore 精确跳过 1 条）
+function extractActiveRealUsers(rankList, subRoom, nowMs, selfScore) {
   var curTick = getBeijingParts(nowMs).tick6;
   var active = [];
+  var skippedSelf = false;
   for (var i = 0; i < (rankList || []).length; i++) {
     var row = rankList[i];
-    var d = decodeRoomHeartbeat(row.score);
+    var rawScore = Number(row.score) || 0;
+    if (!skippedSelf && selfScore > 0 && rawScore === selfScore) {
+      skippedSelf = true; // 精准跳过自己 1 条记录，绝不按昵称误删同名路人 momo
+      continue;
+    }
+    var d = decodeRoomHeartbeat(rawScore);
     if (!d) continue;
-    // 超过 3 个 tick（18 分钟）无心跳，或状态为 3（主动离座）→ 剔除
-    if (d.statusId === 3) continue;
+    // 超过 3 个 tick（18 分钟）无心跳 → 自然过期剔除，杜绝离座霸榜截断
     if (curTick - d.tick6 > 3 || d.tick6 > curTick + 1) continue;
     if (d.subRoom !== subRoom) continue;
-    if (selfNickname && row.nickname === selfNickname) continue;
     active.push({
-      uid: 'real_' + i + '_' + row.nickname,
+      uid: 'real_' + i + '_' + (row.nickname || 'anon'),
       nickname: row.nickname || '匿名同桌',
       isReal: true, // 仅供内部排序优先保留，UI 严禁展示区分标识！
       avatarId: d.avatarId,
@@ -183,19 +206,42 @@ function extractActiveRealUsers(rankList, subRoom, nowMs, selfNickname) {
   return active;
 }
 
-// 智能防扎堆分房：扫描当前楼 8 间房，优先分配到「1~4 真人」的房间，次选空房，全满则选人数最少的房
-function pickBestSubRoom(rankList, nowMs) {
+// 双层房间路由（冷启动仅单楼探测 1 号楼，严禁并发扫 4 栋楼）
+function routeRoomAllocation(fetchRes, targetBuilding, nowMs) {
+  // 无榜环境（<9.51 / 1005 / 10003）或 2009 限频 → 无感溢流至 501~599 静音自习间（0 QPS）
+  if (!fetchRes || !fetchRes.ok) {
+    var fallbackNo = 501 + Math.floor(Math.random() * 99);
+    return { mode: 'overflow_ai', roomNo: fallbackNo, board: 0, subRoom: fallbackNo - 501 };
+  }
   var counts = [0, 0, 0, 0, 0, 0, 0, 0];
+  var totalActive = 0;
   var curTick = getBeijingParts(nowMs).tick6;
-  (rankList || []).forEach(function (row) {
+  (fetchRes.list || []).forEach(function (row) {
     var d = decodeRoomHeartbeat(row.score);
-    if (d && d.statusId !== 3 && curTick - d.tick6 <= 3) counts[d.subRoom] += 1;
+    if (d && curTick - d.tick6 <= 3 && d.tick6 <= curTick + 1) {
+      counts[d.subRoom] += 1;
+      totalActive += 1;
+    }
   });
-  for (var i = 0; i < 8; i++) if (counts[i] >= 1 && counts[i] <= 4) return i;
-  for (var j = 0; j < 8; j++) if (counts[j] === 0) return j;
-  var minIdx = 0;
-  for (var k = 1; k < 8; k++) if (counts[k] < counts[minIdx]) minIdx = k;
-  return minIdx;
+  // 单楼活跃真人达到阈值 36 → 溢流至 501~599 静音自习间，彻底停止心跳与轮询
+  if (totalActive >= BUILDING_OVERFLOW_THRESHOLD) {
+    var aiNo = 501 + Math.floor(Math.random() * 99);
+    return { mode: 'overflow_ai', roomNo: aiNo, board: 0, subRoom: aiNo - 501 };
+  }
+  // 防扎堆分配：优先 1~4 人房，次选空房，否则选最少人房
+  var picked = -1;
+  for (var i = 0; i < 8; i++) if (counts[i] >= 1 && counts[i] <= 4) { picked = i; break; }
+  if (picked < 0) for (var j = 0; j < 8; j++) if (counts[j] === 0) { picked = j; break; }
+  if (picked < 0) {
+    picked = 0;
+    for (var k = 1; k < 8; k++) if (counts[k] < counts[picked]) picked = k;
+  }
+  return {
+    mode: 'public_board',
+    roomNo: targetBuilding * 100 + (picked + 1),
+    board: targetBuilding,
+    subRoom: picked
+  };
 }
 ```
 
@@ -274,13 +320,13 @@ function decodeBuddyInviteCode(code) { /* 奇偶校验通过即还原好友形�
 
 ---
 
-### 模块 3：专注计时与防作弊结算引擎（`focus-engine.js`）
+### 模块 3：专注计时与宽松防作弊结算引擎（`focus-engine.js`）
 
-**职责**：管理 5/15/25/45/60 分钟与自由计时；处理切后台/息屏时间差续算；执行防时间回拨与调表钳位；核算单日 360 分钟上限与破冰奖励。
+**职责**：管理 5/15/25/45/60 分钟与自由计时；支持启动即原子落盘 + 杀进程断点续算；宽松防作弊仅防系统时间倒流负数（绝不误杀真学霸），自由计时单次达 180 分钟自动温情封存（`auto_sealed`）并完整发币；核算单日 360 分钟上限与破冰奖励。
 
 ```js
 const DAILY_MAX_REWARD_MINUTES = 360; // 单日最多 720 币，防通宵挂机通胀
-const MAX_SINGLE_OFFLINE_MS = 180 * 60000; // 单次离屏超 3 小时判异常
+const FREE_MODE_SINGLE_CAP_MIN = 180; // 自由计时单次达 3 小时自动温情封存并完整发币
 
 function startFocusSession(mode, targetMinutes, nowMs) {
   return {
@@ -292,21 +338,37 @@ function startFocusSession(mode, targetMinutes, nowMs) {
   };
 }
 
-// 切回前台或每秒 tick 校准
+// 切回前台、冷启动恢复或每秒 tick 校准（宽松防作弊，绝不弹惩罚弹窗/扣真学时）
 function evaluateFocusProgress(session, nowMs) {
   if (!session || !session.active) return { status: 'idle' };
-  var elapsedMs = nowMs - session.startedAt;
-  // 防时间回拨 / 极端往前调表
-  if (elapsedMs < -60000 || (nowMs - session.lastTickAt) > MAX_SINGLE_OFFLINE_MS) {
-    return { status: 'clock_anomaly', safeElapsedMin: Math.max(0, Math.floor((session.lastTickAt - session.startedAt) / 60000)) };
+  var rawElapsedMs = nowMs - session.startedAt;
+  // 宽松兜底：仅当系统时间明显倒流（nowMs < startedAt）时取已记录时长防负数，绝不严苛惩罚误杀
+  var safeElapsedMs = rawElapsedMs < 0
+    ? Math.max(0, (session.lastTickAt || session.startedAt) - session.startedAt)
+    : rawElapsedMs;
+  var elapsedMin = Math.floor(safeElapsedMs / 60000);
+
+  if (session.mode === 'pomodoro' && elapsedMin >= session.targetMinutes) {
+    return {
+      status: 'completed',
+      elapsedMin: session.targetMinutes,
+      remainMs: 0,
+      plantStage: Math.min(3, Math.floor(session.targetMinutes / 5))
+    };
   }
-  var elapsedMin = Math.floor(elapsedMs / 60000);
-  var completed = (session.mode === 'pomodoro' && elapsedMin >= session.targetMinutes);
+  if (session.mode === 'free' && elapsedMin >= FREE_MODE_SINGLE_CAP_MIN) {
+    return {
+      status: 'auto_sealed', // 温柔提示“已专注满 3 小时，记得起身喝水休息，已自动封存本段学时并结算奖励”
+      elapsedMin: FREE_MODE_SINGLE_CAP_MIN,
+      remainMs: 0,
+      plantStage: 3
+    };
+  }
   return {
-    status: completed ? 'completed' : 'running',
-    elapsedMs: elapsedMs,
-    elapsedMin: completed ? session.targetMinutes : elapsedMin,
-    remainMs: session.mode === 'pomodoro' ? Math.max(0, session.targetMinutes * 60000 - elapsedMs) : 0,
+    status: 'running',
+    elapsedMs: safeElapsedMs,
+    elapsedMin: elapsedMin,
+    remainMs: session.mode === 'pomodoro' ? Math.max(0, session.targetMinutes * 60000 - safeElapsedMs) : 0,
     plantStage: Math.min(3, Math.floor(elapsedMin / 5)) // 每 5 分钟多肉成长 1 阶（0~3）
   };
 }
@@ -436,17 +498,46 @@ function generateStudyPolaroidDataUrl(snapshot) {
 
 ### 模块 7：主控制器、心跳调度与容器守卫（`app.js`）
 
-**职责**：统筹全局状态机、串行落盘、6 分钟心跳写入与 60 秒轮询、防连点锁、胶囊安全区、`setKeepScreenOn`、切后台暂停与恢复。
+**职责**：统筹全局状态机、串行落盘、6 分钟心跳写入与 60 秒只读轮询（溢流 `501~599` 静音房时彻底停发 0 QPS）、防连点锁、胶囊安全区、`setKeepScreenOn`、切后台暂停与恢复。
 
 ```js
 // 核心心跳与轮询时序（严格规避 150 QPS 限频）
-const HEARTBEAT_WRITE_MS = 6 * 60000; // 每 6 分钟写一次 board: currentBoard
-const ROOM_POLL_READ_MS  = 60000;     // 每 60 秒拉一次 getRankList（命中 Bridge 缓存）
+const HEARTBEAT_WRITE_MS = 6 * 60000; // 每 6 分钟写一次 board: currentBoard（仅 public_board 模式）
+const ROOM_POLL_READ_MS  = 60000;     // 每 60 秒只读拉一次 getRankList（命中 Bridge 45s 缓存）
+
+async function pollCurrentRoom(forceRefresh) {
+  if (runtime.roomMode !== 'public_board' || currentBoard < 1 || currentBoard > 4) return;
+  // 锁死 period: 'day'，调用轻量只读接口 fetchRankListOnly（跳过 getMyRank，立省 50% QPS）
+  var res = await Bridge.fetchRankListOnly(currentBoard, 'day', !!forceRefresh);
+  if (!res.ok) {
+    // 触发 2009 限频或无榜环境 → 无感溢流至 501~599 云端静音自习间，彻底停止心跳与轮询
+    enterOverflowAiRoom();
+    return;
+  }
+  var realUsers = RoomSync.extractActiveRealUsers(
+    res.list,
+    profile.room.subRoom,
+    Date.now(),
+    runtime.lastSubmittedScore // 仅用 lastSubmittedScore 精准跳过自己 1 条
+  );
+  renderRoomSeats(RoomSync.composeRoomSeats(realUsers, profile.room, Date.now()));
+}
+
+function enterOverflowAiRoom(fixedRoomNo) {
+  runtime.roomMode = 'overflow_ai';
+  clearInterval(runtime.heartbeatTimer);
+  clearInterval(runtime.pollTimer);
+  runtime.heartbeatTimer = null;
+  runtime.pollTimer = null;
+  profile.room.roomNo = fixedRoomNo || (501 + Math.floor(Math.random() * 99));
+  renderRoomSeats(RoomSync.composeRoomSeats([], profile.room, Date.now())); // 0 QPS 纯本地人机陪伴
+}
 
 async function syncSelfHeartbeat(forceStatusId) {
-  var status = (forceStatusId !== undefined) ? forceStatusId : getCurrentStatusId();
+  if (runtime.roomMode !== 'public_board' || currentBoard < 1 || currentBoard > 4) return;
+  var status = (forceStatusId !== undefined) ? Math.min(2, Math.max(0, forceStatusId)) : getCurrentStatusId();
   var score = RoomSync.encodeRoomHeartbeat({
-    statusId: status,
+    statusId: status, // 仅 0(专注) / 1(冲刺) / 2(课间喝水)，严禁写入 3
     subRoom: profile.room.subRoom,
     avatarId: profile.avatar.avatarId,
     accId: profile.avatar.accId,
@@ -464,6 +555,8 @@ async function syncSelfHeartbeat(forceStatusId) {
   if (res.ok) {
     runtime.lastSubmittedScore = score;
     runtime.lastSubmittedBoard = currentBoard;
+  } else if (res.errCode === 2009) {
+    enterOverflowAiRoom(); // 写榜限频兜底溢流
   }
 }
 
@@ -478,17 +571,37 @@ async function handlePullBlindBox(count) {
   uiBusy = false;
 }
 
-// 生命周期守卫
+// 专注启动即原子落盘 + 冷启动断点续算
+async function startFocusSessionFlow(mode, targetMinutes) {
+  profile.focus.activeSession = FocusEngine.startFocusSession(mode, targetMinutes, Date.now());
+  await persistProfile(); // 启动瞬间立即落盘，彻底消灭杀进程丢档
+  Bridge.setKeepScreenOn(true);
+  startFocusUiTimer();
+}
+
+async function bootFocusRecovery() {
+  var s = profile.focus && profile.focus.activeSession;
+  if (!s || !s.active) return;
+  await reconcileFocusOnReturn(); // 已满番茄/180m自动补结算；未满则无缝续跑
+}
+
+// 生命周期守卫（SOP 特例：切后台立即停定时器/音震/常亮并补落盘，回前台时间戳差分续算）
 document.addEventListener('visibilitychange', function () {
   if (document.hidden) {
+    clearInterval(runtime.focusUiTimer);
+    runtime.focusUiTimer = null;
     AudioMixer.suspendForBackground();
     Bridge.setKeepScreenOn(false);
-    // 注意：不清除 focusSession.startedAt，允许锁屏/切去背单词继续计真时！
+    if (profile.focus.activeSession && profile.focus.activeSession.active) {
+      profile.focus.activeSession.lastTickAt = Date.now();
+      persistProfile(); // 切后台刷入 saveChain 队列防回收丢进度
+    }
   } else {
-    if (focusSession.active) {
+    if (profile.focus.activeSession && profile.focus.activeSession.active) {
       Bridge.setKeepScreenOn(true);
       AudioMixer.resumeIfEnabled();
-      reconcileFocusOnReturn(); // 校验时间回拨/调表并结算已满番茄钟
+      reconcileFocusOnReturn(); // 宽松时间戳续算；completed / auto_sealed 时温柔结算并清空 activeSession
+      startFocusUiTimer();
     }
   }
 });
@@ -502,3 +615,4 @@ document.addEventListener('visibilitychange', function () {
 2. **脚本与安全**：`index.html` 零内联 `<script>`、零 `onclick=`；所有昵称/Flag 渲染使用 `textContent` 防 XSS；禁止剪贴板 API（6 位同桌码用 `.selectable-text` 引导长按复制）。
 3. **串行持久化**：所有 `Bridge.saveProfile()` 统一走 `saveChain` 串行 Promise 队列，防止并发写覆盖；绝不回退 `localStorage`。
 4. **防并发串台**：`board: 1~4` 换房轮询与 `board: 5` 学霸榜切换均挂载递增序号 `reqSeq`，丢弃过期异步返回。
+5. **切后台与番茄钟特例声明（`sop/02` 豁免）**：本作属于番茄钟伴学特例，切后台**必须立即停止全部 JS 定时器、挂起音频与释放 `setKeepScreenOn(false)`**，但专注时长采用**启动/切后台原子落盘 + 回前台/冷启动时间戳差分续算**，不因锁屏/切后台背单词而冻结学时。
