@@ -93,6 +93,9 @@ const ITEMS = [
   //              盲盒 SSR: DP15 复古机械青轴键盘(leftProp), DP16 星空玻璃沙漏(rightProp)
 ];
 
+// 6 槽自由桌搭 DIY 槽位定义（所见即所得，直接驱动场景渲染与打卡照）
+const DESK_SLOTS_META = ['lamp', 'drink', 'leftProp', 'rightProp', 'pet', 'themeId'];
+
 // 后期消耗黑洞（桌搭工坊 / 小卖部，不计入主图鉴 100%）
 const WORKBENCH_THEMES = [
   { id: 'TH01', name: '原木默认', price: 0 },
@@ -621,6 +624,14 @@ function renderDeskAvatar(ctx, seatData, box) {
   //   - slot === 'desk': 锚定在书桌桌面相对坐标
   // Layer 4: 若 petFlag === 1，drawAtlasCell(ctx, 'petsPlants', ...) 叠加桌宠贴纸
   // Layer 5: 底部真实感昵称小木牌（真人与人机样式 100% 相同）
+}
+
+// 近景第一人称 6 槽自由桌搭渲染（lamp/drink/leftProp/rightProp/pet/themeId）+ 点击触发微动画与 ASMR 拟音
+function renderForegroundDesk(ctx, deskProfile, avatarProfile) {
+  // 1. 绘制桌面氛围桌垫 themeId（CSS/Canvas 纹理，零图片开销）
+  // 2. 按 slots.{lamp, drink, leftProp, rightProp} 调用 drawAtlasCell('deskProps', ...) 绘制已装备摆件
+  // 3. 若 lampOn === true，叠加径向暖光渐变 rgba(255, 214, 130, 0.22)；petId 存在时绘制桌宠
+  // 4. 绑定各槽位点击命中区，触发对应微动画 + AudioMixer.playDeskPropAsmr(propType)
 }
 
 // 3:4 (900×1200，对齐 sop/03) 拍立得自习打卡照导出（支持单人 & 双人同桌合拍打卡照）
