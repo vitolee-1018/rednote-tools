@@ -6,8 +6,8 @@
 
   var atlasImages = {};
   var atlasLoaded = {};
-  var roomBgImage = null;
-  var roomBgLoaded = false;
+  var roomBgImages = {};
+  var roomBgLoaded = {};
 
   var AVATAR_PALETTES = [
     { hair: '#4A3528', outfit: '#F4A261', skin: '#FFE4CE' },
@@ -31,15 +31,19 @@
     if (typeof Image === 'undefined' || !Catalog) return;
     var meta = Catalog.ATLAS_META || {};
     var keys = Object.keys(meta);
-    var pending = keys.length + 1;
+    var pending = keys.length + 4;
     var doneOne = function () {
       pending -= 1;
       if (pending <= 0 && typeof onReady === 'function') onReady();
     };
-    var bg = new Image();
-    bg.onload = function () { roomBgImage = bg; roomBgLoaded = true; doneOne(); };
-    bg.onerror = function () { roomBgLoaded = false; doneOne(); };
-    bg.src = './assets/img/room-bg.jpg';
+    for (var b = 1; b <= 4; b += 1) {
+      (function (boardIdx) {
+        var bg = new Image();
+        bg.onload = function () { roomBgImages[boardIdx] = bg; roomBgLoaded[boardIdx] = true; doneOne(); };
+        bg.onerror = function () { roomBgLoaded[boardIdx] = false; doneOne(); };
+        bg.src = './assets/img/room-bg-' + boardIdx + '.jpg';
+      }(b));
+    }
 
     for (var i = 0; i < keys.length; i += 1) {
       (function (k) {
@@ -504,15 +508,17 @@
     ctx.save();
     ctx.scale(dpr, dpr);
 
-    if (roomBgLoaded && roomBgImage) {
-      ctx.drawImage(roomBgImage, 0, 0, cssW, cssH);
+    var profile = state.profile || {};
+    var boardIdx = (profile.room && (profile.room.board || profile.room.lastPublicBoard)) || 1;
+    if (boardIdx < 1 || boardIdx > 4) boardIdx = 1;
+    if (roomBgLoaded[boardIdx] && roomBgImages[boardIdx]) {
+      ctx.drawImage(roomBgImages[boardIdx], 0, 0, cssW, cssH);
     } else {
       var bgGrad = ctx.createLinearGradient(0, 0, 0, cssH);
       bgGrad.addColorStop(0, '#F5E6D3'); bgGrad.addColorStop(0.58, '#EAD4BA'); bgGrad.addColorStop(1, '#D7B996');
       ctx.fillStyle = bgGrad; ctx.fillRect(0, 0, cssW, cssH);
     }
 
-    var profile = state.profile || {};
     var desk = profile.desk || {};
     var isMidnight = Meta ? Meta.isMidnightWatchWindow(state.nowMs) : false;
     var hitZones = [];

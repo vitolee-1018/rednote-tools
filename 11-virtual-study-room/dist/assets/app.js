@@ -90,6 +90,28 @@
     }, 2300);
   }
 
+  function spawnJuiceSparks(x, y, colors, count) {
+    var layer = $('bubbleLayer');
+    if (!layer) return;
+    var palette = Array.isArray(colors) && colors.length ? colors : ['#F6BD60', '#F28482', '#84A59D', '#FFD166'];
+    var n = Math.min(12, Math.max(6, Number(count) || 8));
+    for (var i = 0; i < n; i += 1) {
+      var dot = document.createElement('span');
+      dot.className = 'juice-spark';
+      var angle = (Math.PI * 2 * i) / n + (Math.random() * 0.4 - 0.2);
+      var dist = 24 + Math.random() * 34;
+      dot.style.left = Math.round(x || 180) + 'px';
+      dot.style.top = Math.round(y || 220) + 'px';
+      dot.style.background = palette[i % palette.length];
+      dot.style.setProperty('--dx', Math.round(Math.cos(angle) * dist) + 'px');
+      dot.style.setProperty('--dy', Math.round(Math.sin(angle) * dist - 12) + 'px');
+      layer.appendChild(dot);
+      (function (el) {
+        global.setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 680);
+      }(dot));
+    }
+  }
+
   // =========================================================
   // 1. 串行持久化（严格仅走小红书容器 Storage）
   // =========================================================
@@ -532,6 +554,7 @@
 
       AudioMixer.playCompleteChime();
       AudioMixer.triggerHaptic('medium');
+      spawnJuiceSparks(180, 200, ['#F6BD60', '#E07A57', '#84A59D', '#FFD166'], 10);
       runtime.petCheering = true;
       runtime.plantStage = 3;
       renderStageCanvas();
@@ -775,6 +798,7 @@
     } else if (zone.id === 'pet') {
       profile.achievements.counters.petTaps = (profile.achievements.counters.petTaps || 0) + 1;
       AudioMixer.playPetPurr();
+      spawnJuiceSparks(zone.x + zone.w * 0.5, zone.y + zone.h * 0.3, ['#F4A261', '#F7C6CE', '#FFE08A'], 7);
       runtime.petCheering = true; renderStageCanvas();
       global.setTimeout(function () { runtime.petCheering = false; renderStageCanvas(); }, 1600);
       var petId = profile.avatar.petId;
@@ -809,6 +833,7 @@
     } else if (zone.id === 'seat' && zone.seatData) {
       profile.achievements.counters.cheersSent = (profile.achievements.counters.cheersSent || 0) + 1;
       AudioMixer.playCheer();
+      spawnJuiceSparks(zone.x + zone.w * 0.5, zone.y + zone.h * 0.4, ['#FFD166', '#F4A261', '#FFF3B0'], 8);
       showBubble('⭐ 已向 ' + zone.seatData.nickname + ' 送出一颗星光加油！');
       var tid = RoomSync.scheduleCheerBack(zone.seatData, function (reply) {
         showBubble('💬 ' + reply.nickname + '：' + reply.text);
