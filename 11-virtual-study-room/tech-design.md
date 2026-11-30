@@ -119,6 +119,14 @@ const STUDY_TIERS = [
   { min: 3600, name: '通宵守夜人' }, { min: 6000, name: '图书馆传说' }
 ];
 
+// 课间 5 分钟 16 款好运特调拉花（00:00~04:00 必出隐藏款 DR16 深夜温牛奶）
+const BREAK_DRINKS = [
+  '桂花拿铁', '冰摇西柚美式', '海盐芝士乌龙', '焦糖玛奇朵',
+  '抹茶生椰', '热可可棉花糖', '柚子气泡冰咖', '燕麦拿铁',
+  '白桃乌龙冰萃', '姜饼暖拿铁', '芋泥波波鲜奶', '伯爵红茶拿铁',
+  '黑芝麻厚乳', '荔枝玫瑰冷萃', '青提冰美式', '深夜温牛奶' // DR16 深夜隐藏款
+];
+
 // 图集元数据契约（cutout-grid.mjs 切图对齐，禁止单图 scatter 加载）
 var ATLAS_META = {
   avatars:    { src: './assets/img/avatars-sheet.png',     cols: 4, rows: 4, cell: 160 },
@@ -528,6 +536,12 @@ function evaluateCompendiumMilestones(unlockedIds, claimedMilestones) { /* 4 类
 function evaluateAchievements(counters, claimedIds) { /* 18 项阶梯链+2项隐藏，不绑暗号 */ }
 function redeemSecretCode(rawCode, unlockedIds, redeemedCodes) { /* 加盐 FNV-1a 哈希离线校验，幂等防重领 */ }
 function resolveStudyTier(totalMinutes) { /* 8 档学霸段位(0..6000) + nextTierDiff */ }
+// 5) 课间 5 分钟特调风味小册（00:00~04:00 必出隐藏款「深夜温牛奶」，解锁 8 款触发成就 +100 币）
+function shakeBreakDrink(unlockedDrinks, nowMs, rng) {
+  var hour = Math.floor(RoomSync.getBeijingParts(nowMs).minuteOfDay / 60);
+  var idx = (hour >= 0 && hour < 4) ? 15 : Math.floor((rng || Math.random)() * 15);
+  return { drinkName: BREAK_DRINKS[idx], isHiddenMidnight: idx === 15, isNew: unlockedDrinks.indexOf(idx) < 0 };
+}
 // board: 5 学霸时长榜提交契约：固定提交当日累计有效分钟 todayMinutes (5 ~ 360)
 // 对应 day(今日学霸) / week(本周单日巅峰) / all(历史单日巅峰)，严格契合 max(score) 单标量语义
 ```
