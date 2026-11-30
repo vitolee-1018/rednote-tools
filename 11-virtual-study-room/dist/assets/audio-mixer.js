@@ -4,6 +4,7 @@
   var SCHEDULER_INTERVAL_MS = 100;
   var SCHEDULE_AHEAD_SEC = 0.35;
   var HAPTIC_THROTTLE_MS = 60;
+  var CROSSFADE_SEC = 0.35;
 
   var ctx = null;
   var masterGain = null;
@@ -11,9 +12,11 @@
   var musicGain = null;
   var noiseTracks = {};
   var schedulerTimer = null;
+  var resumeFallbackTimer = null;
   var nextNoteTime = 0;
   var stepIndex = 0;
   var isRunning = false;
+  var bgmDesired = false;
   var lastHapticTs = 0;
 
   var currentPrefs = {
@@ -23,7 +26,6 @@
     volumes: { music: 0.65, rain: 0.45, page: 0.25, fire: 0.20, clock: 0.15 }
   };
 
-  // Lo-Fi 和弦进行：Cmaj7 -> Am7 -> Fmaj7 -> G7（Hz）
   var LOFI_CHORDS = [
     [261.63, 329.63, 392.00, 493.88],
     [220.00, 261.63, 329.63, 392.00],
@@ -35,7 +37,7 @@
   function applyCrossfadeLoop(audioCtx, buffer, fadeSec) {
     if (!buffer || typeof buffer.getChannelData !== 'function') return buffer;
     var src = buffer.getChannelData(0);
-    var fadeSamples = Math.min(Math.floor((fadeSec || 0.4) * buffer.sampleRate), Math.floor(src.length / 4));
+    var fadeSamples = Math.min(Math.floor((fadeSec || CROSSFADE_SEC) * buffer.sampleRate), Math.floor(src.length / 4));
     var outLen = src.length - fadeSamples;
     if (!audioCtx || typeof audioCtx.createBuffer !== 'function' || outLen <= 0) {
       return buffer;
@@ -55,14 +57,15 @@
     return outBuf;
   }
 
-  function createNoiseBuffer(audioCtx, type, durationSec) {
+  function createNoiseBuffer(audioCtx, type, targetLoopSec) {
     var sr = audioCtx.sampleRate || 44100;
-    var len = Math.floor(sr * (durationSec || 4));
+    // 生成 targetLoopSec + CROSSFADE_SEC，经 applyCrossfadeLoop 截断后精确等于 targetLoopSec（如 clock 精确 4.000s，永不抢拍）
+    var rawSec = (targetLoopSec || 4) + CROSSFADE_SEC;
+    var len = Math.floor(sr * rawSec);
     var buffer = audioCtx.createBuffer(1, len, sr);
     var out = buffer.getChannelData(0);
 
     if (type === 'rain') {
-      // Pink-ish rain noise
       var b0 = 0, b1 = 0, b2 = 0;
       for (var i = 0; i < len; i += 1) {
         var white = Math.random() * 2 - 1;
@@ -72,7 +75,6 @@
         out[i] = (b0 + b1 + b2 + white * 0.04) * 0.65;
       }
     } else if (type === 'fire') {
-      // Warm brown noise + soft crackle
       var last = 0;
       for (var j = 0; j < len; j += 1) {
         var w = Math.random() * 2 - 1;
@@ -81,7 +83,6 @@
         out[j] = last * 2.4 + crackle;
       }
     } else if (type === 'page') {
-      // Soft writing/page rustle
       var env = 0;
       for (var k = 0; k < len; k += 1) {
         if (k % Math.floor(sr * 0.65) === 0) env = 0.7;
@@ -89,19 +90,18 @@
         out[k] = (Math.random() * 2 - 1) * (0.08 + env * 0.45);
       }
     } else {
-      // Gentle mechanical clock tick (1 Hz)
+      // 1 Hz 精确节拍：截断后恰好 4.000s = 4 拍，零漂移抢拍
       var period = Math.floor(sr * 1.0);
       for (var m = 0; m < len; m += 1) {
         var pos = m % period;
         if (pos < 420) {
-          var decay = Math.exp(-pos / 75);
-          out[m] = Math.sin(pos * 0.22) * decay * 0.45;
+          out[m] = Math.sin(pos * 0.22) * Math.exp(-pos / 75) * 0.45;
         } else {
           out[m] = 0;
         }
       }
     }
-    return applyCrossfadeLoop(audioCtx, buffer, 0.35);
+    return applyCrossfadeLoop(audioCtx, buffer, CROSSFADE_SEC);
   }
 
   function ensureContext() {
@@ -125,7 +125,7 @@
       }
 
       musicGain = ctx.createGain();
-      musicGain.gain.value = (currentPrefs.volumes && currentPrefs.volumes.music) || 0.65;
+      musicGain.gain.value = 0;
       musicGain.connect(masterGain);
 
       setupNoiseTrack('rain', 'bandpass', 1100, 0.7);
@@ -153,19 +153,14 @@
       filter.Q.value = q;
 
       var gain = ctx.createGain();
-      var vol = (currentPrefs.volumes && typeof currentPrefs.volumes[name] === 'number')
-        ? currentPrefs.volumes[name]
-        : 0.2;
-      gain.gain.value = vol * 0.45;
+      gain.gain.value = 0;
 
       src.connect(filter);
       filter.connect(gain);
       gain.connect(masterGain);
       src.start(0);
       noiseTracks[name] = { src: src, filter: filter, gain: gain };
-    } catch (err) {
-      // 忽略老机型个别节点异常
-    }
+    } catch (err) { /* ignore */ }
   }
 
   function playLofiChord(time, freqs, duration) {
@@ -207,7 +202,7 @@
   }
 
   function scheduleMusicBar() {
-    if (!ctx || currentPrefs.muted || !isRunning) return;
+    if (!ctx || currentPrefs.muted || !isRunning || !bgmDesired) return;
     var musicVol = (currentPrefs.volumes && currentPrefs.volumes.music) || 0;
     if (musicVol <= 0.01) {
       nextNoteTime = ctx.currentTime + 0.2;
@@ -215,13 +210,10 @@
     }
     while (nextNoteTime < ctx.currentTime + SCHEDULE_AHEAD_SEC) {
       if (currentPrefs.musicType === 'musicbox') {
-        var note = MUSICBOX_NOTES[stepIndex % MUSICBOX_NOTES.length];
-        playMusicBoxNote(nextNoteTime, note);
+        playMusicBoxNote(nextNoteTime, MUSICBOX_NOTES[stepIndex % MUSICBOX_NOTES.length]);
         nextNoteTime += 0.62;
       } else {
-        // Lo-Fi 暖调电钢 BPM=68 (每半小节 ~1.76s)
-        var chord = LOFI_CHORDS[stepIndex % LOFI_CHORDS.length];
-        playLofiChord(nextNoteTime, chord, 1.65);
+        playLofiChord(nextNoteTime, LOFI_CHORDS[stepIndex % LOFI_CHORDS.length], 1.65);
         nextNoteTime += 1.764;
       }
       stepIndex += 1;
@@ -229,7 +221,7 @@
   }
 
   function startScheduler() {
-    if (schedulerTimer || !ctx) return;
+    if (schedulerTimer || !ctx || currentPrefs.muted || !bgmDesired) return;
     isRunning = true;
     nextNoteTime = ctx.currentTime + 0.06;
     schedulerTimer = global.setInterval(scheduleMusicBar, SCHEDULER_INTERVAL_MS);
@@ -258,140 +250,152 @@
         };
       }
     }
+    if (currentPrefs.muted) {
+      stopScheduler(); // 静音后立即停表，杜绝 100ms 定时器空转
+    } else if (bgmDesired && ctx && ctx.state === 'running') {
+      startScheduler();
+    }
     if (!ctx || !masterGain) return;
     var now = ctx.currentTime;
     masterGain.gain.setTargetAtTime(currentPrefs.muted ? 0 : 0.85, now, 0.04);
+    var activeScale = bgmDesired ? 1 : 0;
     if (musicGain) {
-      musicGain.gain.setTargetAtTime(currentPrefs.volumes.music, now, 0.04);
+      musicGain.gain.setTargetAtTime(currentPrefs.volumes.music * activeScale, now, 0.04);
     }
     var keys = ['rain', 'page', 'fire', 'clock'];
     for (var i = 0; i < keys.length; i += 1) {
       var k = keys[i];
       if (noiseTracks[k] && noiseTracks[k].gain) {
-        noiseTracks[k].gain.setTargetAtTime((currentPrefs.volumes[k] || 0) * 0.45, now, 0.05);
+        noiseTracks[k].gain.setTargetAtTime((currentPrefs.volumes[k] || 0) * 0.45 * activeScale, now, 0.05);
       }
     }
   }
 
+  // 仅解锁 AudioContext 供短拟音/SFX 使用，不强行启动背景 Lo-Fi 音乐
+  function unlockForSfx(prefs) {
+    if (prefs) applyVolumes(prefs);
+    var c = ensureContext();
+    if (!c) return false;
+    if (c.state === 'suspended' && typeof c.resume === 'function') {
+      try { c.resume(); } catch (err) { /* ignore */ }
+    }
+    return true;
+  }
+
+  // 主动开启双轨伴学背景音乐与白噪音（开始专注 / 打开混音台调滑块时调用）
   function unlockAndApply(prefs) {
+    bgmDesired = true;
     applyVolumes(prefs);
     var c = ensureContext();
     if (!c) return false;
     applyVolumes(prefs);
     if (c.state === 'suspended' && typeof c.resume === 'function') {
-      try { c.resume(); } catch (err) { /* ignore */ }
+      try {
+        var p = c.resume();
+        if (p && typeof p.then === 'function') {
+          p.then(function () { if (!currentPrefs.muted && bgmDesired) startScheduler(); }).catch(function () {});
+        }
+      } catch (err) { /* ignore */ }
     }
-    startScheduler();
+    if (!currentPrefs.muted) startScheduler();
     return true;
   }
 
-  // 5 组桌面摆件 ASMR 拟音
-  function playDeskPropAsmr(propType) {
+  function withUnlockedContext(fn) {
     if (currentPrefs.muted) return;
     var c = ensureContext();
-    if (!c || c.state === 'suspended') return;
-    var now = c.currentTime;
-
-    if (propType === 'keyboard') {
-      // 青轴机械键盘双脉冲咔嗒
-      [0, 0.045].forEach(function (off, idx) {
-        var osc = c.createOscillator();
-        var g = c.createGain();
-        osc.type = 'square';
-        osc.frequency.setValueAtTime(idx === 0 ? 1850 : 1220, now + off);
-        g.gain.setValueAtTime(0.001, now + off);
-        g.gain.linearRampToValueAtTime(0.11, now + off + 0.004);
-        g.gain.exponentialRampToValueAtTime(0.001, now + off + 0.032);
-        osc.connect(g);
-        g.connect(masterGain);
-        osc.start(now + off);
-        osc.stop(now + off + 0.04);
-      });
-    } else if (propType === 'ice_cup') {
-      // 冰块碰杯高频清脆泛音
-      [2100, 3150, 4280].forEach(function (freq, idx) {
-        var osc = c.createOscillator();
-        var g = c.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(freq, now + idx * 0.03);
-        g.gain.setValueAtTime(0.001, now + idx * 0.03);
-        g.gain.linearRampToValueAtTime(0.07 / (idx + 1), now + idx * 0.03 + 0.008);
-        g.gain.exponentialRampToValueAtTime(0.0008, now + idx * 0.03 + 0.24);
-        osc.connect(g);
-        g.connect(masterGain);
-        osc.start(now + idx * 0.03);
-        osc.stop(now + idx * 0.03 + 0.26);
-      });
-    } else if (propType === 'lamp') {
-      // 台灯双段机械开关咔嗒
-      [0, 0.035].forEach(function (off, idx) {
-        var osc = c.createOscillator();
-        var g = c.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(idx === 0 ? 640 : 980, now + off);
-        g.gain.setValueAtTime(0.14, now + off);
-        g.gain.exponentialRampToValueAtTime(0.001, now + off + 0.025);
-        osc.connect(g);
-        g.connect(masterGain);
-        osc.start(now + off);
-        osc.stop(now + off + 0.03);
-      });
-    } else if (propType === 'hourglass') {
-      // 沙漏粉噪带通缓扫
-      var buf = createNoiseBuffer(c, 'rain', 0.45);
-      var src = c.createBufferSource();
-      src.buffer = buf;
-      var filt = c.createBiquadFilter();
-      filt.type = 'bandpass';
-      filt.frequency.setValueAtTime(2800, now);
-      filt.frequency.exponentialRampToValueAtTime(1100, now + 0.38);
-      var g2 = c.createGain();
-      g2.gain.setValueAtTime(0.001, now);
-      g2.gain.linearRampToValueAtTime(0.14, now + 0.08);
-      g2.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
-      src.connect(filt);
-      filt.connect(g2);
-      g2.connect(masterGain);
-      src.start(now);
-      src.stop(now + 0.44);
-    } else {
-      // calendar 撕页短噪包络
-      var buf2 = createNoiseBuffer(c, 'page', 0.22);
-      var src2 = c.createBufferSource();
-      src2.buffer = buf2;
-      var filt2 = c.createBiquadFilter();
-      filt2.type = 'highpass';
-      filt2.frequency.setValueAtTime(1600, now);
-      var g3 = c.createGain();
-      g3.gain.setValueAtTime(0.16, now);
-      g3.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
-      src2.connect(filt2);
-      filt2.connect(g3);
-      g3.connect(masterGain);
-      src2.start(now);
-      src2.stop(now + 0.2);
+    if (!c) return;
+    if (c.state === 'suspended' && typeof c.resume === 'function') {
+      try {
+        var p = c.resume();
+        if (p && typeof p.then === 'function') {
+          p.then(function () { if (!currentPrefs.muted) fn(c); }).catch(function () {});
+          return;
+        }
+      } catch (err) { /* ignore */ }
     }
+    fn(c);
+  }
+
+  function playDeskPropAsmr(propType) {
+    withUnlockedContext(function (c) {
+      var now = c.currentTime;
+      if (propType === 'keyboard') {
+        [0, 0.045].forEach(function (off, idx) {
+          var osc = c.createOscillator();
+          var g = c.createGain();
+          osc.type = 'square';
+          osc.frequency.setValueAtTime(idx === 0 ? 1850 : 1220, now + off);
+          g.gain.setValueAtTime(0.001, now + off);
+          g.gain.linearRampToValueAtTime(0.11, now + off + 0.004);
+          g.gain.exponentialRampToValueAtTime(0.001, now + off + 0.032);
+          osc.connect(g); g.connect(masterGain);
+          osc.start(now + off); osc.stop(now + off + 0.04);
+        });
+      } else if (propType === 'ice_cup') {
+        [2100, 3150, 4280].forEach(function (freq, idx) {
+          var osc = c.createOscillator();
+          var g = c.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.03);
+          g.gain.setValueAtTime(0.001, now + idx * 0.03);
+          g.gain.linearRampToValueAtTime(0.07 / (idx + 1), now + idx * 0.03 + 0.008);
+          g.gain.exponentialRampToValueAtTime(0.0008, now + idx * 0.03 + 0.24);
+          osc.connect(g); g.connect(masterGain);
+          osc.start(now + idx * 0.03); osc.stop(now + idx * 0.03 + 0.26);
+        });
+      } else if (propType === 'lamp') {
+        [0, 0.035].forEach(function (off, idx) {
+          var osc = c.createOscillator();
+          var g = c.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(idx === 0 ? 640 : 980, now + off);
+          g.gain.setValueAtTime(0.14, now + off);
+          g.gain.exponentialRampToValueAtTime(0.001, now + off + 0.025);
+          osc.connect(g); g.connect(masterGain);
+          osc.start(now + off); osc.stop(now + off + 0.03);
+        });
+      } else if (propType === 'hourglass') {
+        var buf = createNoiseBuffer(c, 'rain', 0.45);
+        var src = c.createBufferSource(); src.buffer = buf;
+        var filt = c.createBiquadFilter(); filt.type = 'bandpass';
+        filt.frequency.setValueAtTime(2800, now);
+        filt.frequency.exponentialRampToValueAtTime(1100, now + 0.38);
+        var g2 = c.createGain();
+        g2.gain.setValueAtTime(0.001, now);
+        g2.gain.linearRampToValueAtTime(0.14, now + 0.08);
+        g2.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+        src.connect(filt); filt.connect(g2); g2.connect(masterGain);
+        src.start(now); src.stop(now + 0.44);
+      } else {
+        var buf2 = createNoiseBuffer(c, 'page', 0.22);
+        var src2 = c.createBufferSource(); src2.buffer = buf2;
+        var filt2 = c.createBiquadFilter(); filt2.type = 'highpass'; filt2.frequency.setValueAtTime(1600, now);
+        var g3 = c.createGain();
+        g3.gain.setValueAtTime(0.16, now);
+        g3.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+        src2.connect(filt2); filt2.connect(g3); g3.connect(masterGain);
+        src2.start(now); src2.stop(now + 0.2);
+      }
+    });
   }
 
   function playToneSeq(notes, stepSec, waveType, peakGain) {
-    if (currentPrefs.muted) return;
-    var c = ensureContext();
-    if (!c || c.state === 'suspended') return;
-    var now = c.currentTime;
-    for (var i = 0; i < notes.length; i += 1) {
-      var t = now + i * (stepSec || 0.075);
-      var osc = c.createOscillator();
-      var g = c.createGain();
-      osc.type = waveType || 'sine';
-      osc.frequency.setValueAtTime(notes[i], t);
-      g.gain.setValueAtTime(0.001, t);
-      g.gain.linearRampToValueAtTime(peakGain || 0.10, t + 0.015);
-      g.gain.exponentialRampToValueAtTime(0.0008, t + 0.35);
-      osc.connect(g);
-      g.connect(masterGain);
-      osc.start(t);
-      osc.stop(t + 0.38);
-    }
+    withUnlockedContext(function (c) {
+      var now = c.currentTime;
+      for (var i = 0; i < notes.length; i += 1) {
+        var t = now + i * (stepSec || 0.075);
+        var osc = c.createOscillator();
+        var g = c.createGain();
+        osc.type = waveType || 'sine';
+        osc.frequency.setValueAtTime(notes[i], t);
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(peakGain || 0.10, t + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.0008, t + 0.35);
+        osc.connect(g); g.connect(masterGain);
+        osc.start(t); osc.stop(t + 0.38);
+      }
+    });
   }
 
   function playUiClick() { playToneSeq([587.33], 0.04, 'triangle', 0.07); }
@@ -406,7 +410,6 @@
     else playToneSeq([523.25, 659.25], 0.07, 'sine', 0.09);
   }
 
-  // 触感节流（60ms），与静音完全解耦
   function triggerHaptic(level) {
     if (!currentPrefs.haptic) return;
     var now = Date.now();
@@ -420,19 +423,28 @@
 
   function suspendForBackground() {
     stopScheduler();
+    if (resumeFallbackTimer) {
+      global.clearTimeout(resumeFallbackTimer);
+      resumeFallbackTimer = null;
+    }
     if (ctx && typeof ctx.suspend === 'function' && ctx.state === 'running') {
       try { ctx.suspend(); } catch (err) { /* ignore */ }
     }
   }
 
   function resumeWithIosFallback(onNeedTapPill) {
-    if (!ctx || currentPrefs.muted) return;
+    if (!ctx || currentPrefs.muted || !bgmDesired) return;
+    if (resumeFallbackTimer) {
+      global.clearTimeout(resumeFallbackTimer);
+      resumeFallbackTimer = null;
+    }
     if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
       try { ctx.resume(); } catch (err) { /* ignore */ }
-      global.setTimeout(function () {
-        if (ctx && ctx.state === 'suspended' && !currentPrefs.muted) {
+      resumeFallbackTimer = global.setTimeout(function () {
+        resumeFallbackTimer = null;
+        if (ctx && ctx.state === 'suspended' && !currentPrefs.muted && bgmDesired) {
           if (typeof onNeedTapPill === 'function') onNeedTapPill();
-        } else if (ctx && ctx.state === 'running') {
+        } else if (ctx && ctx.state === 'running' && bgmDesired) {
           startScheduler();
         }
       }, 150);
@@ -442,7 +454,7 @@
   }
 
   function hasActiveTrack() {
-    if (!ctx) return false;
+    if (!ctx || !bgmDesired) return false;
     var v = currentPrefs.volumes || {};
     return (v.music || 0) > 0.01 || (v.rain || 0) > 0.01 || (v.page || 0) > 0.01 || (v.fire || 0) > 0.01 || (v.clock || 0) > 0.01;
   }
@@ -451,6 +463,8 @@
     SCHEDULER_INTERVAL_MS: SCHEDULER_INTERVAL_MS,
     SCHEDULE_AHEAD_SEC: SCHEDULE_AHEAD_SEC,
     applyCrossfadeLoop: applyCrossfadeLoop,
+    createNoiseBuffer: createNoiseBuffer,
+    unlockForSfx: unlockForSfx,
     unlockAndApply: unlockAndApply,
     applyVolumes: applyVolumes,
     stopScheduler: stopScheduler,
@@ -466,7 +480,7 @@
     triggerHaptic: triggerHaptic,
     suspendForBackground: suspendForBackground,
     resumeWithIosFallback: resumeWithIosFallback,
-    getState: function () { return { hasContext: !!ctx, state: ctx ? ctx.state : 'idle', muted: currentPrefs.muted, haptic: currentPrefs.haptic }; }
+    getState: function () { return { hasContext: !!ctx, state: ctx ? ctx.state : 'idle', muted: currentPrefs.muted, haptic: currentPrefs.haptic, schedulerActive: !!schedulerTimer }; }
   };
 
   global.AudioMixer = AudioMixer;

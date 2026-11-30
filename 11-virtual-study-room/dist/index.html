@@ -153,13 +153,16 @@
       <div class="dim-hint">极暗护眼伴学中 · 轻点任意处唤醒画面</div>
     </div>
 
-    <!-- 胶囊关注引导浮层 -->
+    <!-- 胶囊关注引导浮层（单次会话最多 1 次，区分关闭与不再提示） -->
     <div id="followGuide" class="follow-guide hidden">
       <div class="follow-arrow"></div>
       <div class="follow-body">
         <div class="follow-title">点右上角「···」收藏/关注博主</div>
         <div class="follow-desc">下次进自习室不迷路，最新暗号与新桌搭第一时间看~</div>
-        <button type="button" class="follow-close-btn" id="closeFollowGuideBtn">我知道啦</button>
+        <div style="display:flex;align-items:center;">
+          <button type="button" class="follow-close-btn" id="closeFollowGuideBtn" style="margin-right:8px;">我知道啦</button>
+          <button type="button" class="follow-close-btn" id="muteFollowGuideBtn" style="background:rgba(255,255,255,0.18);">不再提示</button>
+        </div>
       </div>
     </div>
   </div>
@@ -167,127 +170,15 @@
   <!-- 全局轻提示 Toast -->
   <div id="toastEl" class="toast hidden" role="status"></div>
 
-  <!-- 通用弹窗层 -->
+  <!-- 单一通用弹窗壳（动态渲染标题、可选 Tab 栏与内容，消除重复 DOM） -->
   <div id="modalBackdrop" class="modal-backdrop hidden">
-    <!-- 1. 桌搭与小卖部面板 -->
-    <div id="deskModal" class="modal-card hidden">
+    <div id="modalCard" class="modal-card">
       <div class="modal-head">
-        <div class="modal-title">🪑 我的桌搭与小卖部</div>
+        <div class="modal-title" id="modalTitle"></div>
         <button type="button" class="modal-close" data-close-modal="1"><span data-icon="close" data-icon-size="18"></span></button>
       </div>
-      <div class="tab-bar" id="deskTabs">
-        <button type="button" class="tab-btn active" data-desk-tab="avatar">形象</button>
-        <button type="button" class="tab-btn" data-desk-tab="accessory">饰品</button>
-        <button type="button" class="tab-btn" data-desk-tab="pet">桌宠</button>
-        <button type="button" class="tab-btn" data-desk-tab="deskProp">摆件</button>
-        <button type="button" class="tab-btn" data-desk-tab="shop">小卖部</button>
-        <button type="button" class="tab-btn" data-desk-tab="code">暗号</button>
-      </div>
-      <div id="deskModalBody" class="modal-body"></div>
-    </div>
-
-    <!-- 2. 抽卡盲盒弹窗 -->
-    <div id="gachaModal" class="modal-card hidden">
-      <div class="modal-head">
-        <div class="modal-title">🎁 桌搭盲盒机</div>
-        <button type="button" class="modal-close" data-close-modal="1"><span data-icon="close" data-icon-size="18"></span></button>
-      </div>
-      <div id="gachaModalBody" class="modal-body"></div>
-    </div>
-
-    <!-- 3. 每日签到弹窗 -->
-    <div id="checkinModal" class="modal-card hidden">
-      <div class="modal-head">
-        <div class="modal-title">📅 每日学习签到</div>
-        <button type="button" class="modal-close" data-close-modal="1"><span data-icon="close" data-icon-size="18"></span></button>
-      </div>
-      <div id="checkinModalBody" class="modal-body"></div>
-    </div>
-
-    <!-- 4. 图鉴与成就弹窗 -->
-    <div id="compendiumModal" class="modal-card hidden">
-      <div class="modal-head">
-        <div class="modal-title">📖 收集图鉴与成就</div>
-        <button type="button" class="modal-close" data-close-modal="1"><span data-icon="close" data-icon-size="18"></span></button>
-      </div>
-      <div class="tab-bar" id="compendiumTabs">
-        <button type="button" class="tab-btn active" data-comp-tab="items">图鉴(36)</button>
-        <button type="button" class="tab-btn" data-comp-tab="achievements">成就(18)</button>
-        <button type="button" class="tab-btn" data-comp-tab="drinks">特调(16)</button>
-      </div>
-      <div id="compendiumModalBody" class="modal-body"></div>
-    </div>
-
-    <!-- 5. 学霸榜弹窗（仅展示 board: 5） -->
-    <div id="rankModal" class="modal-card hidden">
-      <div class="modal-head">
-        <div class="modal-title">🏆 学霸时长榜</div>
-        <button type="button" class="modal-close" data-close-modal="1"><span data-icon="close" data-icon-size="18"></span></button>
-      </div>
-      <div class="tab-bar" id="rankTabs">
-        <button type="button" class="tab-btn active" data-rank-period="day">今日学霸</button>
-        <button type="button" class="tab-btn" data-rank-period="week">本周巅峰</button>
-        <button type="button" class="tab-btn" data-rank-period="all">历史巅峰</button>
-      </div>
-      <div id="rankModalBody" class="modal-body"></div>
-    </div>
-
-    <!-- 6. 房间选择与 6 位同桌码弹窗 -->
-    <div id="roomModal" class="modal-card hidden">
-      <div class="modal-head">
-        <div class="modal-title">🚪 切换自习室与同桌码</div>
-        <button type="button" class="modal-close" data-close-modal="1"><span data-icon="close" data-icon-size="18"></span></button>
-      </div>
-      <div id="roomModalBody" class="modal-body"></div>
-    </div>
-
-    <!-- 7. 双轨混音台弹窗 -->
-    <div id="audioModal" class="modal-card hidden">
-      <div class="modal-head">
-        <div class="modal-title">🎵 治愈轻音乐与白噪音</div>
-        <button type="button" class="modal-close" data-close-modal="1"><span data-icon="close" data-icon-size="18"></span></button>
-      </div>
-      <div id="audioModalBody" class="modal-body"></div>
-    </div>
-
-    <!-- 8. 3:4 双风格打卡照预览与分享弹窗 -->
-    <div id="photoModal" class="modal-card hidden">
-      <div class="modal-head">
-        <div class="modal-title">📷 今日自习打卡出片</div>
-        <button type="button" class="modal-close" data-close-modal="1"><span data-icon="close" data-icon-size="18"></span></button>
-      </div>
-      <div class="tab-bar" id="photoTabs">
-        <button type="button" class="tab-btn active" data-photo-style="polaroid">📷 治愈拍立得</button>
-        <button type="button" class="tab-btn" data-photo-style="receipt">🧾 热敏纸小票</button>
-      </div>
-      <div id="photoModalBody" class="modal-body"></div>
-    </div>
-
-    <!-- 9. 课间 5 分钟高光卡弹窗 -->
-    <div id="breakModal" class="modal-card hidden">
-      <div class="modal-head">
-        <div class="modal-title">🎉 本轮专注完成！课间休息一下</div>
-        <button type="button" class="modal-close" data-close-modal="1"><span data-icon="close" data-icon-size="18"></span></button>
-      </div>
-      <div id="breakModalBody" class="modal-body"></div>
-    </div>
-
-    <!-- 10. 改 Flag 与自定义倒数立牌弹窗 -->
-    <div id="flagModal" class="modal-card hidden">
-      <div class="modal-head">
-        <div class="modal-title">📝 学习 Flag 与目标倒数牌</div>
-        <button type="button" class="modal-close" data-close-modal="1"><span data-icon="close" data-icon-size="18"></span></button>
-      </div>
-      <div id="flagModalBody" class="modal-body"></div>
-    </div>
-
-    <!-- 11. 每日便利贴墙弹窗 -->
-    <div id="stickyModal" class="modal-card hidden">
-      <div class="modal-head">
-        <div class="modal-title">📌 今日自习室便利贴墙</div>
-        <button type="button" class="modal-close" data-close-modal="1"><span data-icon="close" data-icon-size="18"></span></button>
-      </div>
-      <div id="stickyModalBody" class="modal-body"></div>
+      <div id="modalTabs" class="tab-bar hidden"></div>
+      <div id="modalBody" class="modal-body"></div>
     </div>
   </div>
 </body>

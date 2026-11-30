@@ -13,6 +13,7 @@ const RoomSync = require(path.join(assetsDir, 'room-sync-engine.js'));
 const FocusEngine = require(path.join(assetsDir, 'focus-engine.js'));
 const Meta = require(path.join(assetsDir, 'meta-systems.js'));
 const AudioMixer = require(path.join(assetsDir, 'audio-mixer.js'));
+const SceneRenderer = require(path.join(assetsDir, 'scene-renderer.js'));
 
 let passed = 0;
 async function test(name, fn) {
@@ -51,18 +52,20 @@ async function runGroup1() {
     assert.equal(gacha.filter((i) => i.rarity === 'SSR').length, 3);
   });
 
-  await test('经济总账与 SECRET_CODE_HASHES 无明文校验', () => {
+  await test('经济总账与 SECRET_CODE_HASHES 纯哈希结构校验（无明文泄露）', () => {
     assert.equal(Catalog.WORKBENCH_THEMES.reduce((s, t) => s + t.price, 0), 3600);
     assert.equal(Catalog.PHOTO_STAMPS.reduce((s, st) => s + st.priceCoins, 0), 1600);
     assert.equal(Catalog.COMPENDIUM_MILESTONES.length, 8);
     assert.equal(Catalog.COMPENDIUM_MILESTONES.reduce((s, m) => s + m.coins, 0), 1120);
     assert.equal(Catalog.ACHIEVEMENTS.length, 18);
     assert.equal(Catalog.ACHIEVEMENTS.reduce((s, a) => s + a.coins, 0), 2060);
+    assert.equal(Catalog.SECRET_CODE_HASHES.length, 3);
     assert.equal(Catalog.SECRET_CODE_HASHES.reduce((s, c) => s + c.coins, 0), 260);
-    const rawCatalog = fs.readFileSync(path.join(assetsDir, 'catalog.js'), 'utf8');
-    assert.ok(!rawCatalog.includes('SHANGAN'));
-    assert.ok(!rawCatalog.includes('JUMAO'));
-    assert.ok(!rawCatalog.includes('TONGZHUO'));
+    for (const entry of Catalog.SECRET_CODE_HASHES) {
+      assert.equal(typeof entry.hash, 'number');
+      assert.ok(entry.hash > 0);
+      assert.equal(entry.code, undefined, 'No plaintext code property allowed');
+    }
   });
 }
 
@@ -207,17 +210,31 @@ async function runGroup4() {
     assert.equal(Meta.exchangeByShards(prof.gacha, prof.compendium.unlockedIds, prof.compendium.newIds, 'PT01').ok, false);
     assert.equal(Meta.exchangeByShards(prof.gacha, prof.compendium.unlockedIds, prof.compendium.newIds, 'AV01').ok, false);
 
-    // 免费零食库存优先消耗 + 暗号 B 赠零食
-    const rB = Meta.redeemSecretCode(prof, 'jumao');
-    assert.equal(rB.ok, true);
-    assert.equal(prof.snacks, 1);
-    prof.avatar.petId = 'PT01';
-    const coinsBefore = prof.coins;
-    const feedRes = Meta.feedPetSnack(prof, false);
-    assert.equal(feedRes.ok, true);
-    assert.equal(feedRes.usedFreeSnack, true);
-    assert.equal(prof.snacks, 0);
-    assert.equal(prof.coins, coinsBefore);
+    // 免费零食库存优先消耗 + 临时合成测试暗号验证（严禁硬编码线上暗号明文）
+    const synthCode = 'TEST_SYNTH_SNACK_99';
+    const synthEntry = {
+      id: 'CODE_SYNTH_TEST',
+      hash: Meta.hashSecretCode(synthCode),
+      coins: 80,
+      reward: { coins: 80, snacks: 1 },
+      msg: 'ok'
+    };
+    Catalog.SECRET_CODE_HASHES.push(synthEntry);
+    try {
+      const rB = Meta.redeemSecretCode(prof, '  test_synth_snack_99 ');
+      assert.equal(rB.ok, true);
+      assert.equal(Meta.redeemSecretCode(prof, synthCode).ok, false, 'idempotent');
+      assert.equal(prof.snacks, 1);
+      prof.avatar.petId = 'PT01';
+      const coinsBefore = prof.coins;
+      const feedRes = Meta.feedPetSnack(prof, false);
+      assert.equal(feedRes.ok, true);
+      assert.equal(feedRes.usedFreeSnack, true);
+      assert.equal(prof.snacks, 0);
+      assert.equal(prof.coins, coinsBefore);
+    } finally {
+      Catalog.SECRET_CODE_HASHES.pop();
+    }
   });
 
   await test('阶梯成就 prereqId 门控：未领 ACH_MIN_60 时不可越级领 ACH_MIN_300', () => {
@@ -345,17 +362,37 @@ async function runGroup6() {
 async function runGroup7And8() {
   console.log('\n[Group 7 & 8] 音频截断、容器合规、横竖屏限制、reqSeq 与防重入生命周期');
 
-  await test('applyCrossfadeLoop 精确截断输出长度且发笔记模板合规', () => {
+  await test('clock 白噪音精确截断为 4.000s 零抢拍、近景书桌 8 热区零重叠且发笔记模板合规', () => {
     const fakeCtx = {
+      sampleRate: 44100,
       createBuffer: (ch, len, sr) => {
         const arr = new Float32Array(len);
         return { length: len, sampleRate: sr, getChannelData: () => arr };
       }
     };
-    const rawBuf = fakeCtx.createBuffer(1, 44100, 44100);
-    rawBuf.getChannelData(0).fill(0.5);
-    const out = AudioMixer.applyCrossfadeLoop(fakeCtx, rawBuf, 0.2);
-    assert.equal(out.length, 44100 - Math.floor(0.2 * 44100));
+    const clockBuf = AudioMixer.createNoiseBuffer(fakeCtx, 'clock', 4);
+    assert.equal(clockBuf.length, 4 * 44100, 'clock buffer must be exact 4.000s integer beats');
+
+    // 近景书桌满配 8 个热区（lamp/plant/pet/drink/deskAcc/leftProp/rightProp/flag）两两零重叠
+    const mockCtx = {
+      save: () => {}, restore: () => {}, fillRect: () => {}, beginPath: () => {}, closePath: () => {},
+      moveTo: () => {}, lineTo: () => {}, arc: () => {}, arcTo: () => {}, ellipse: () => {},
+      fill: () => {}, stroke: () => {}, fillText: () => {},
+      createRadialGradient: () => ({ addColorStop: () => {} })
+    };
+    const fullProf = Catalog.migrateProfile({
+      avatar: { accId: 7, petId: 'PT02' },
+      desk: { slots: { lamp: 'DP12', drink: 'DP08', leftProp: 'DP15', rightProp: 'DP16' } }
+    });
+    const zones = SceneRenderer.renderForegroundDesk(mockCtx, { x: 10, y: 260, w: 370, h: 196 }, { profile: fullProf, plantStage: 3 });
+    assert.equal(zones.length, 8);
+    for (let i = 0; i < zones.length; i += 1) {
+      for (let j = i + 1; j < zones.length; j += 1) {
+        const a = zones[i], b = zones[j];
+        const overlap = a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+        assert.equal(overlap, false, 'Desk hitZones overlap: ' + a.id + ' vs ' + b.id);
+      }
+    }
 
     for (const tpl of Catalog.NOTE_TEMPLATES) {
       const note = Meta.formatNoteFromTemplate(tpl, {
@@ -493,6 +530,26 @@ async function runGroup7And8() {
 
     app.toggleLandscapeMode(true);
     assert.equal(shell.classList.contains('is-landscape-rotated'), true);
+
+    // 横屏旋转态 Canvas 触控逆变换：命中台灯热区并切换 lampOn
+    const lampZone = app.getRuntime().hitZones.find((z) => z.id === 'lamp');
+    assert.ok(lampZone);
+    const lx = lampZone.x + lampZone.w * 0.5;
+    const ly = lampZone.y + lampZone.h * 0.5;
+    const lampBefore = app.getProfile().desk.lampOn;
+    // rect = { left:0, top:0, right:390, width:390, height:420 } -> clientY = lx, clientX = rect.right - ly
+    doc.getElementById('studyCanvas').getBoundingClientRect = () => ({ left: 0, top: 0, right: 390, width: 390, height: 420 });
+    app.handleCanvasTap(390 - ly, lx);
+    assert.equal(app.getProfile().desk.lampOn, !lampBefore, 'Landscape rotated tap must hit lamp accurately');
+
+    // 关注引导浮层单次会话最多弹出 1 次
+    const fg = doc.getElementById('followGuide');
+    fg.classList.add('hidden');
+    app.maybeShowFollowGuide();
+    assert.equal(fg.classList.contains('hidden'), false);
+    fg.classList.add('hidden');
+    app.maybeShowFollowGuide();
+    assert.equal(fg.classList.contains('hidden'), true, 'Follow guide must show at most once per session');
 
     // 输入入口自动回竖屏
     let opened = false;

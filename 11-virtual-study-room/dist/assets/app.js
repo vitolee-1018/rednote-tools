@@ -53,6 +53,7 @@
     breakRemainSec: 300,
     canUseComment: false,
     canUseRank: false,
+    followGuideShownThisSession: false,
     focusUiTimer: null,
     heartbeatTimer: null,
     pollTimer: null,
@@ -174,7 +175,8 @@
     if (dotComp) {
       var ms = Meta.evaluateCompendiumMilestones(profile.compendium.unlockedIds, profile.compendium.claimedMilestones);
       var achs = Meta.evaluateAchievements(profile);
-      dotComp.classList.toggle('hidden', !(ms.some(function (m) { return m.claimable; }) || achs.some(function (a) { return a.claimable; })));
+      var hasNewItems = Array.isArray(profile.compendium.newIds) && profile.compendium.newIds.length > 0;
+      dotComp.classList.toggle('hidden', !(hasNewItems || ms.some(function (m) { return m.claimable; }) || achs.some(function (a) { return a.claimable; })));
     }
 
     var muteIcon = $('muteIcon');
@@ -511,7 +513,7 @@
   }
 
   async function finalizeFocusSession(evalRes, nowMs) {
-    if (runtime.settlingFocus) return;
+    if (runtime.settlingFocus || !profile.focus.activeSession || !profile.focus.activeSession.active) return;
     runtime.settlingFocus = true;
     try {
       if (runtime.focusUiTimer) { global.clearInterval(runtime.focusUiTimer); runtime.focusUiTimer = null; }
@@ -736,8 +738,17 @@
     var canvas = $('studyCanvas');
     if (!canvas) return;
     var rect = canvas.getBoundingClientRect();
-    var x = clientX - rect.left;
-    var y = clientY - rect.top;
+    var shell = $('stageShell');
+    var x;
+    var y;
+    // 顺时针 rotate(90deg) 横屏旋转态做精确逆变换，确保台灯/桌宠/同桌点击 100% 命中
+    if (shell && shell.classList.contains('is-landscape-rotated')) {
+      x = clientY - rect.top;
+      y = rect.right - clientX;
+    } else {
+      x = clientX - rect.left;
+      y = clientY - rect.top;
+    }
     for (var i = runtime.hitZones.length - 1; i >= 0; i -= 1) {
       var z = runtime.hitZones[i];
       if (x >= z.x && x <= z.x + z.w && y >= z.y && y <= z.y + z.h) {
@@ -748,7 +759,7 @@
   }
 
   function onHitZoneActivated(zone) {
-    if (!profile.settings.muted) AudioMixer.unlockAndApply(profile.settings);
+    if (!profile.settings.muted) AudioMixer.unlockForSfx(profile.settings);
     AudioMixer.triggerHaptic('light');
     if (zone.id === 'lamp') {
       profile.desk.lampOn = !profile.desk.lampOn;
@@ -786,7 +797,7 @@
     } else if (zone.id === 'flag') {
       openInputModalSafe(openFlagModal);
     } else if (zone.id === 'stickyWall') {
-      openModal('stickyModal');
+      openModal();
       panels.renderStickyModal();
     } else if (zone.id === 'seat' && zone.seatData) {
       profile.achievements.counters.cheersSent = (profile.achievements.counters.cheersSent || 0) + 1;
@@ -801,40 +812,43 @@
   }
 
   // =========================================================
-  // 8. 弹窗打开入口 & 生命周期守卫
+  // 8. 通用单弹窗打开入口、关注引导会话频控 & 生命周期守卫
   // =========================================================
   function closeAllModals() {
     var bd = $('modalBackdrop');
     if (bd) bd.classList.add('hidden');
-    var cards = document.querySelectorAll('.modal-card');
-    for (var i = 0; i < cards.length; i += 1) cards[i].classList.add('hidden');
   }
 
-  function openModal(modalId) {
-    closeAllModals();
+  function openModal() {
     var bd = $('modalBackdrop');
-    var card = $(modalId);
+    var card = $('modalCard');
     if (bd) bd.classList.remove('hidden');
-    if (card) card.classList.remove('hidden');
     if (Icons && card) Icons.hydrate(card);
   }
 
-  function openDeskModal(tab) { if (tab) runtime.deskTab = tab; openModal('deskModal'); panels.renderDeskModal(); }
-  function openGachaModal() { openModal('gachaModal'); panels.renderGachaModal(null); }
-  function openCheckinModal() { openModal('checkinModal'); panels.renderCheckinModal(); }
-  function openCompendiumModal(tab) { if (tab) runtime.compTab = tab; openModal('compendiumModal'); panels.renderCompendiumModal(); }
-  function openRankModal(period) { openModal('rankModal'); loadStudyLeaderboard(period || runtime.rankPeriod); }
-  function openRoomModal() { openInputModalSafe(function () { openModal('roomModal'); panels.renderRoomModal(); }); }
-  function openAudioModal() { openModal('audioModal'); panels.renderAudioModal(); }
-  function openFlagModal() { openModal('flagModal'); panels.renderFlagModal(); }
-  function openBreakModal() { openModal('breakModal'); panels.renderBreakModal(); }
+  function maybeShowFollowGuide() {
+    if (profile.growth.followGuideMuted || runtime.followGuideShownThisSession) return;
+    runtime.followGuideShownThisSession = true;
+    var fg = $('followGuide');
+    if (fg) fg.classList.remove('hidden');
+  }
+
+  function openDeskModal(tab) { if (tab) runtime.deskTab = tab; openModal(); panels.renderDeskModal(); }
+  function openGachaModal() { openModal(); panels.renderGachaModal(null); }
+  function openCheckinModal() { openModal(); panels.renderCheckinModal(); }
+  function openCompendiumModal(tab) { if (tab) runtime.compTab = tab; openModal(); panels.renderCompendiumModal(); }
+  function openRankModal(period) { openModal(); loadStudyLeaderboard(period || runtime.rankPeriod); }
+  function openRoomModal() { openInputModalSafe(function () { openModal(); panels.renderRoomModal(); }); }
+  function openAudioModal() { openModal(); panels.renderAudioModal(); }
+  function openFlagModal() { openModal(); panels.renderFlagModal(); }
+  function openBreakModal() { openModal(); panels.renderBreakModal(); }
   function openPhotoModal(style) {
     if (style) runtime.photoStyle = style;
     profile.achievements.counters.notesOrPhotos = (profile.achievements.counters.notesOrPhotos || 0) + 1;
     Meta.evaluateAchievements(profile);
     persistProfile();
     updateHudAndDots();
-    openModal('photoModal');
+    openModal();
     panels.renderPhotoModal();
   }
 
@@ -914,6 +928,9 @@
     handlePostBuddySnapshot: handlePostBuddySnapshot,
     openPhotoModal: openPhotoModal,
     openGachaModal: openGachaModal,
+    openInputModalSafe: openInputModalSafe,
+    loadStudyLeaderboard: loadStudyLeaderboard,
+    maybeShowFollowGuide: maybeShowFollowGuide,
     startFocusSessionFlow: startFocusSessionFlow,
     setUiMode: setUiMode
   });
@@ -969,7 +986,13 @@
     var holdBtn = $('holdEndBtn');
     var holdFill = $('holdEndFill');
     if (holdBtn) {
-      var startHold = function () {
+      var lastTouchEndTs = 0;
+      var startHold = function (ev) {
+        if (ev && ev.type === 'touchstart') {
+          if (typeof ev.preventDefault === 'function') ev.preventDefault();
+        } else if (ev && ev.type === 'mousedown' && Date.now() - lastTouchEndTs < 600) {
+          return; // 拦截移动端松手后兼容 mousedown 穿透重燃
+        }
         if (runtime.holdTimer) global.clearInterval(runtime.holdTimer);
         runtime.holdStartAt = Date.now();
         runtime.holdTimer = global.setInterval(function () {
@@ -984,7 +1007,8 @@
           }
         }, 50);
       };
-      var cancelHold = function () {
+      var cancelHold = function (ev) {
+        if (ev && (ev.type === 'touchend' || ev.type === 'touchcancel')) lastTouchEndTs = Date.now();
         if (runtime.holdTimer) { global.clearInterval(runtime.holdTimer); runtime.holdTimer = null; }
         if (holdFill) holdFill.style.width = '0%';
       };
@@ -1004,6 +1028,11 @@
     if ($('buddyCoStudyBtn')) $('buddyCoStudyBtn').addEventListener('click', function () { startFocusSessionFlow('pomodoro', 25); });
     if ($('closeFollowGuideBtn')) {
       $('closeFollowGuideBtn').addEventListener('click', function () {
+        if ($('followGuide')) $('followGuide').classList.add('hidden');
+      });
+    }
+    if ($('muteFollowGuideBtn')) {
+      $('muteFollowGuideBtn').addEventListener('click', function () {
         profile.growth.followGuideMuted = true;
         if ($('followGuide')) $('followGuide').classList.add('hidden');
         persistProfile();
@@ -1014,20 +1043,7 @@
     if (bd) {
       bd.addEventListener('click', function (ev) {
         if (ev.target === bd) { closeAllModals(); return; }
-        if (ev.target.closest && ev.target.closest('[data-close-modal]')) { closeAllModals(); return; }
-        var dTab = ev.target.closest ? ev.target.closest('[data-desk-tab]') : null;
-        if (dTab) {
-          var nextTab = dTab.getAttribute('data-desk-tab');
-          if (nextTab === 'code') openInputModalSafe(function () { runtime.deskTab = 'code'; panels.renderDeskModal(); });
-          else { runtime.deskTab = nextTab; panels.renderDeskModal(); }
-          return;
-        }
-        var cTab = ev.target.closest ? ev.target.closest('[data-comp-tab]') : null;
-        if (cTab) { runtime.compTab = cTab.getAttribute('data-comp-tab'); panels.renderCompendiumModal(); return; }
-        var rTab = ev.target.closest ? ev.target.closest('[data-rank-period]') : null;
-        if (rTab) { loadStudyLeaderboard(rTab.getAttribute('data-rank-period')); return; }
-        var pTab = ev.target.closest ? ev.target.closest('[data-photo-style]') : null;
-        if (pTab) { runtime.photoStyle = pTab.getAttribute('data-photo-style'); panels.renderPhotoModal(); }
+        if (ev.target.closest && ev.target.closest('[data-close-modal]')) { closeAllModals(); }
       });
     }
 
@@ -1101,6 +1117,8 @@
     setUiMode: setUiMode,
     toggleLandscapeMode: toggleLandscapeMode,
     openInputModalSafe: openInputModalSafe,
+    handleCanvasTap: handleCanvasTap,
+    maybeShowFollowGuide: maybeShowFollowGuide,
     pollCurrentRoom: pollCurrentRoom,
     loadStudyLeaderboard: loadStudyLeaderboard,
     submitStudyLeaderboard: submitStudyLeaderboard,

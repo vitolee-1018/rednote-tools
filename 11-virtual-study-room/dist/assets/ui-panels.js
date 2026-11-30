@@ -26,16 +26,54 @@
   }
 
   function createPanels(host) {
+    function setupModalFrame(title, tabs, activeKey, onSelect) {
+      var titleEl = $('modalTitle');
+      var tabsEl = $('modalTabs');
+      var bodyEl = $('modalBody');
+      if (titleEl) titleEl.textContent = title || '';
+      if (tabsEl) {
+        tabsEl.textContent = '';
+        if (Array.isArray(tabs) && tabs.length) {
+          tabsEl.classList.remove('hidden');
+          for (var i = 0; i < tabs.length; i += 1) {
+            (function (tab) {
+              var b = document.createElement('button');
+              b.type = 'button';
+              b.className = 'tab-btn' + (tab.key === activeKey ? ' active' : '');
+              b.textContent = tab.label;
+              b.addEventListener('click', function () {
+                if (typeof onSelect === 'function') onSelect(tab.key);
+              });
+              tabsEl.appendChild(b);
+            }(tabs[i]));
+          }
+        } else {
+          tabsEl.classList.add('hidden');
+        }
+      }
+      if (bodyEl) bodyEl.textContent = '';
+      return bodyEl;
+    }
+
     function renderDeskModal() {
       var profile = host.getProfile();
       var runtime = host.getRuntime();
-      var body = $('deskModalBody');
+      var body = setupModalFrame('🪑 我的桌搭与小卖部', [
+        { key: 'avatar', label: '形象' },
+        { key: 'accessory', label: '饰品' },
+        { key: 'pet', label: '桌宠' },
+        { key: 'deskProp', label: '摆件' },
+        { key: 'shop', label: '小卖部' },
+        { key: 'code', label: '暗号' }
+      ], runtime.deskTab, function (key) {
+        if (key === 'code') {
+          host.openInputModalSafe(function () { runtime.deskTab = 'code'; renderDeskModal(); });
+        } else {
+          runtime.deskTab = key;
+          renderDeskModal();
+        }
+      });
       if (!body) return;
-      var tabs = document.querySelectorAll('#deskTabs .tab-btn');
-      for (var t = 0; t < tabs.length; t += 1) {
-        tabs[t].classList.toggle('active', tabs[t].getAttribute('data-desk-tab') === runtime.deskTab);
-      }
-      body.textContent = '';
 
       if (runtime.deskTab === 'shop') { renderWorkshopShop(body, profile); return; }
       if (runtime.deskTab === 'code') { renderSecretCodeTab(body, profile); return; }
@@ -267,9 +305,8 @@
 
     function renderGachaModal(lastResults) {
       var profile = host.getProfile();
-      var body = $('gachaModalBody');
+      var body = setupModalFrame('🎁 桌搭盲盒机', null);
       if (!body) return;
-      body.textContent = '';
 
       var cost1 = Meta.calcBlindBoxCost(profile.tickets, profile.coins, 1);
       var cost5 = Meta.calcBlindBoxCost(profile.tickets, profile.coins, 5);
@@ -346,9 +383,8 @@
 
     function renderCheckinModal() {
       var profile = host.getProfile();
-      var body = $('checkinModalBody');
+      var body = setupModalFrame('📅 每日学习签到', null);
       if (!body) return;
-      body.textContent = '';
       var st = Meta.getCheckinStatus(profile.checkin, Date.now());
 
       var head = document.createElement('div');
@@ -431,15 +467,21 @@
     function renderCompendiumModal() {
       var profile = host.getProfile();
       var runtime = host.getRuntime();
-      var body = $('compendiumModalBody');
+      var body = setupModalFrame('📖 收集图鉴与成就', [
+        { key: 'items', label: '图鉴(36)' },
+        { key: 'achievements', label: '成就(18)' },
+        { key: 'drinks', label: '特调(16)' }
+      ], runtime.compTab, function (key) {
+        runtime.compTab = key;
+        renderCompendiumModal();
+      });
       if (!body) return;
-      var tabs = document.querySelectorAll('#compendiumTabs .tab-btn');
-      for (var t = 0; t < tabs.length; t += 1) {
-        tabs[t].classList.toggle('active', tabs[t].getAttribute('data-comp-tab') === runtime.compTab);
-      }
-      body.textContent = '';
 
       if (runtime.compTab === 'items') {
+        var newSet = {};
+        var oldNewIds = Array.isArray(profile.compendium.newIds) ? profile.compendium.newIds.slice() : [];
+        for (var n = 0; n < oldNewIds.length; n += 1) newSet[oldNewIds[n]] = true;
+
         var ms = Meta.evaluateCompendiumMilestones(profile.compendium.unlockedIds, profile.compendium.claimedMilestones);
         var chestCard = document.createElement('div');
         chestCard.className = 'card-box';
@@ -472,6 +514,62 @@
           }(ms[i]));
         }
         body.appendChild(chestCard);
+
+        // 4 大分类 36 件图鉴物品展柜（含已解锁详情 / NEW 徽章 / 未解锁剪影与线索）
+        var catDefs = [
+          { key: 'avatar', label: '👩 角色形象 (8)' },
+          { key: 'accessory', label: '🎀 可爱饰品 (8)' },
+          { key: 'pet', label: '🐱 治愈桌宠 (4)' },
+          { key: 'deskProp', label: '🪴 书桌摆件 (16)' }
+        ];
+        for (var cIdx = 0; cIdx < catDefs.length; cIdx += 1) {
+          var cd = catDefs[cIdx];
+          var catTitle = document.createElement('div');
+          catTitle.style.cssText = 'font-weight:800;font-size:13px;margin:10px 0 6px 0;color:#5B3E2B;';
+          catTitle.textContent = cd.label;
+          body.appendChild(catTitle);
+
+          var grid = document.createElement('div');
+          grid.className = 'grid-2';
+          var catItems = Catalog.ITEMS.filter(function (it) { return it.category === cd.key; });
+          for (var ii = 0; ii < catItems.length; ii += 1) {
+            var it = catItems[ii];
+            var owned = profile.compendium.unlockedIds.indexOf(it.id) >= 0;
+            var isNew = !!newSet[it.id];
+            var box = document.createElement('div');
+            box.className = 'grid-2-item' + (!owned ? ' locked' : '');
+            var top = document.createElement('div');
+            var tag = document.createElement('span');
+            tag.className = 'tag-rarity rar-' + it.rarity;
+            tag.textContent = it.rarity;
+            top.appendChild(tag);
+            var nm = document.createElement('strong');
+            nm.textContent = owned ? it.name : '？？？';
+            top.appendChild(nm);
+            if (isNew) {
+              var nb = document.createElement('span');
+              nb.style.cssText = 'margin-left:4px;padding:1px 5px;border-radius:6px;background:#E04B3E;color:#FFF;font-size:10px;font-weight:800;';
+              nb.textContent = 'NEW';
+              top.appendChild(nb);
+            }
+            box.appendChild(top);
+            var desc = document.createElement('div');
+            desc.style.cssText = 'font-size:11px;color:#8A6B52;margin-top:4px;';
+            desc.textContent = owned
+              ? it.desc
+              : (it.source === 'checkin_day7' ? '线索：首轮第 7 天签到免费领' : '线索：桌搭盲盒机或星尘兑换获取');
+            box.appendChild(desc);
+            grid.appendChild(box);
+          }
+          body.appendChild(grid);
+        }
+
+        // 查看图鉴后清空 newIds 消除红点并持久化
+        if (oldNewIds.length > 0) {
+          profile.compendium.newIds = [];
+          host.persistProfile();
+          host.updateHudAndDots();
+        }
       } else if (runtime.compTab === 'achievements') {
         var achs = Meta.evaluateAchievements(profile);
         for (var j = 0; j < achs.length; j += 1) {
@@ -532,13 +630,14 @@
     function renderStudyLeaderboard(res) {
       var profile = host.getProfile();
       var runtime = host.getRuntime();
-      var body = $('rankModalBody');
+      var body = setupModalFrame('🏆 学霸时长榜', [
+        { key: 'day', label: '今日学霸' },
+        { key: 'week', label: '本周巅峰' },
+        { key: 'all', label: '历史巅峰' }
+      ], runtime.rankPeriod, function (key) {
+        host.loadStudyLeaderboard(key);
+      });
       if (!body) return;
-      var tabs = document.querySelectorAll('#rankTabs .tab-btn');
-      for (var t = 0; t < tabs.length; t += 1) {
-        tabs[t].classList.toggle('active', tabs[t].getAttribute('data-rank-period') === runtime.rankPeriod);
-      }
-      body.textContent = '';
 
       var tier = Meta.resolveStudyTier(profile.focus.totalMinutes);
       var tierCard = document.createElement('div');
@@ -578,9 +677,8 @@
     function renderRoomModal() {
       var profile = host.getProfile();
       var runtime = host.getRuntime();
-      var body = $('roomModalBody');
+      var body = setupModalFrame('🚪 切换自习室与同桌码', null);
       if (!body) return;
-      body.textContent = '';
 
       var bGrid = document.createElement('div');
       bGrid.className = 'grid-2';
@@ -672,9 +770,8 @@
 
     function renderAudioModal() {
       var profile = host.getProfile();
-      var body = $('audioModalBody');
+      var body = setupModalFrame('🎵 治愈轻音乐与白噪音', null);
       if (!body) return;
-      body.textContent = '';
 
       var typeRow = document.createElement('div');
       typeRow.style.cssText = 'display:flex;margin-bottom:14px;';
@@ -738,13 +835,14 @@
     function renderPhotoModal() {
       var profile = host.getProfile();
       var runtime = host.getRuntime();
-      var body = $('photoModalBody');
+      var body = setupModalFrame('📷 今日自习打卡出片', [
+        { key: 'polaroid', label: '📷 治愈拍立得' },
+        { key: 'receipt', label: '🧾 热敏纸小票' }
+      ], runtime.photoStyle, function (key) {
+        runtime.photoStyle = key;
+        renderPhotoModal();
+      });
       if (!body) return;
-      var tabs = document.querySelectorAll('#photoTabs .tab-btn');
-      for (var t = 0; t < tabs.length; t += 1) {
-        tabs[t].classList.toggle('active', tabs[t].getAttribute('data-photo-style') === runtime.photoStyle);
-      }
-      body.textContent = '';
 
       var snap = host.buildPosterSnapshot();
       var dataUrl = runtime.photoStyle === 'receipt'
@@ -815,9 +913,8 @@
     function renderBreakModal() {
       var profile = host.getProfile();
       var runtime = host.getRuntime();
-      var body = $('breakModalBody');
+      var body = setupModalFrame('🎉 本轮专注完成！课间休息一下', null);
       if (!body) return;
-      body.textContent = '';
 
       var st = runtime.lastSettlement || { validMin: 25, totalCoins: 50, tomatoes: 1 };
       var tier = Meta.resolveStudyTier(profile.focus.totalMinutes);
@@ -886,19 +983,15 @@
       btns.appendChild(mkB('🏠 回到大厅', false, function () {
         host.closeAllModals();
         host.setUiMode('LOBBY');
-        if (!profile.growth.followGuideMuted) {
-          var fg = $('followGuide');
-          if (fg) fg.classList.remove('hidden');
-        }
+        host.maybeShowFollowGuide();
       }));
       body.appendChild(btns);
     }
 
     function renderFlagModal() {
       var profile = host.getProfile();
-      var body = $('flagModalBody');
+      var body = setupModalFrame('📝 学习 Flag 与目标倒数牌', null);
       if (!body) return;
-      body.textContent = '';
 
       var c1 = document.createElement('div'); c1.className = 'card-box';
       var l1 = document.createElement('div'); l1.style.cssText = 'font-weight:800;font-size:13px;margin-bottom:6px;';
@@ -943,9 +1036,8 @@
 
     function renderStickyModal() {
       var profile = host.getProfile();
-      var body = $('stickyModalBody');
+      var body = setupModalFrame('📌 今日自习室便利贴墙', null);
       if (!body) return;
-      body.textContent = '';
       var bj = RoomSync.getBeijingParts(Date.now());
       var notes = RoomSync.getDailyStickyNotes(bj.dateKey, profile.desk.flagText);
       for (var i = 0; i < notes.length; i += 1) {
