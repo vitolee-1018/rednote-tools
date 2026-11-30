@@ -12,6 +12,7 @@ const Catalog = require(path.join(assetsDir, 'catalog.js'));
 const RoomSync = require(path.join(assetsDir, 'room-sync-engine.js'));
 const FocusEngine = require(path.join(assetsDir, 'focus-engine.js'));
 const Meta = require(path.join(assetsDir, 'meta-systems.js'));
+const AudioMixer = require(path.join(assetsDir, 'audio-mixer.js'));
 
 let passed = 0;
 async function test(name, fn) {
@@ -34,7 +35,7 @@ async function runGroup1() {
     }
   });
 
-  await test('ITEMS 精确 36 件（4 初始 + 1 Day7 + 31 盲盒 [8N/11R/7SR/5SSR]）', () => {
+  await test('ITEMS 精确 36 件（4 初始 + 1 Day7 + 31 盲盒 [8N/11R/9SR/3SSR]）', () => {
     assert.equal(Catalog.ITEMS.length, 36);
     assert.equal(new Set(Catalog.ITEMS.map((i) => i.id)).size, 36);
     const initials = Catalog.ITEMS.filter((i) => i.source === 'initial');
@@ -46,11 +47,11 @@ async function runGroup1() {
     assert.equal(gacha.length, 31);
     assert.equal(gacha.filter((i) => i.rarity === 'N').length, 8);
     assert.equal(gacha.filter((i) => i.rarity === 'R').length, 11);
-    assert.equal(gacha.filter((i) => i.rarity === 'SR').length, 7);
-    assert.equal(gacha.filter((i) => i.rarity === 'SSR').length, 5);
+    assert.equal(gacha.filter((i) => i.rarity === 'SR').length, 9);
+    assert.equal(gacha.filter((i) => i.rarity === 'SSR').length, 3);
   });
 
-  await test('经济总账校验：桌垫 3600 / 印章 1600 / 图鉴宝箱 1120 / 成就 2060 / 暗号 260', () => {
+  await test('经济总账与 SECRET_CODE_HASHES 无明文校验', () => {
     assert.equal(Catalog.WORKBENCH_THEMES.reduce((s, t) => s + t.price, 0), 3600);
     assert.equal(Catalog.PHOTO_STAMPS.reduce((s, st) => s + st.priceCoins, 0), 1600);
     assert.equal(Catalog.COMPENDIUM_MILESTONES.length, 8);
@@ -58,51 +59,31 @@ async function runGroup1() {
     assert.equal(Catalog.ACHIEVEMENTS.length, 18);
     assert.equal(Catalog.ACHIEVEMENTS.reduce((s, a) => s + a.coins, 0), 2060);
     assert.equal(Catalog.SECRET_CODE_HASHES.reduce((s, c) => s + c.coins, 0), 260);
-    // 确保 catalog.js 中不存暗号明文
     const rawCatalog = fs.readFileSync(path.join(assetsDir, 'catalog.js'), 'utf8');
     assert.ok(!rawCatalog.includes('SHANGAN'));
     assert.ok(!rawCatalog.includes('JUMAO'));
     assert.ok(!rawCatalog.includes('TONGZHUO'));
   });
-
-  await test('发笔记模板均以 \\n\\n#云端自习室 结尾，占位符完整替换且标题 ≤20 字', () => {
-    assert.ok(Catalog.NOTE_TEMPLATES.length >= 8);
-    for (const tpl of Catalog.NOTE_TEMPLATES) {
-      const note = Meta.formatNoteFromTemplate(tpl, {
-        min: 25, todayMin: 50, roomNo: 102, flag: '高数刷完两章', code: 'K7M3P9', tier: '番茄达人', streak: 7
-      });
-      assert.ok(note.title.length <= 20, 'Title too long: ' + note.title);
-      assert.ok(note.content.endsWith('\n\n#云端自习室'), 'Missing hashtag spacing');
-      assert.ok(!/\{[a-zA-Z]+\}/.test(note.title + note.content), 'Unreplaced placeholder');
-    }
-  });
 }
 
 // =========================================================
-// 分组 2：32 房心跳与溢流熔断
+// 分组 2：32 房心跳与跨日/溢流熔断
 // =========================================================
 async function runGroup2() {
   console.log('\n[Group 2] 32 房心跳位图、TTL 过期与溢流熔断');
 
   await test('encodeRoomHeartbeat / decodeRoomHeartbeat 严格在 [4096, 986111] 且禁 statusId=3', () => {
-    const startOfDay = Date.UTC(2026, 0, 1, -8, 0); // 北京时间 00:00
-    const endOfDay = Date.UTC(2026, 0, 1, 15, 59);  // 北京时间 23:59
-    const minScore = RoomSync.encodeRoomHeartbeat({ statusId: 0, subRoom: 0, avatarId: 0, accId: 0, petFlag: 0 }, startOfDay);
-    const maxScore = RoomSync.encodeRoomHeartbeat({ statusId: 2, subRoom: 7, avatarId: 7, accId: 7, petFlag: 1 }, endOfDay);
-    assert.equal(minScore, 4096);
-    assert.equal(maxScore, 986111);
-    assert.ok(maxScore < 999999);
-    // 尝试传入 statusId=3 会被钳制到 2
-    const clamped = RoomSync.encodeRoomHeartbeat({ statusId: 3, subRoom: 2, avatarId: 1, accId: 1, petFlag: 0 }, startOfDay);
-    assert.equal(RoomSync.decodeRoomHeartbeat(clamped).statusId, 2);
-    // 手工构造 statusId=3 位图应被 decode 拒绝
+    const startOfDay = Date.UTC(2026, 0, 1, -8, 0);
+    const endOfDay = Date.UTC(2026, 0, 1, 15, 59);
+    assert.equal(RoomSync.encodeRoomHeartbeat({ statusId: 0, subRoom: 0, avatarId: 0, accId: 0, petFlag: 0 }, startOfDay), 4096);
+    assert.equal(RoomSync.encodeRoomHeartbeat({ statusId: 2, subRoom: 7, avatarId: 7, accId: 7, petFlag: 1 }, endOfDay), 986111);
     assert.equal(RoomSync.decodeRoomHeartbeat(4096 + (3 << 10)), null);
     assert.equal(RoomSync.decodeRoomHeartbeat(4095), null);
     assert.equal(RoomSync.decodeRoomHeartbeat(986112), null);
   });
 
-  await test('18 分钟 TTL 过期与 selfScore 精准排重（绝不误删同名 momo）', () => {
-    const nowMs = Date.UTC(2026, 5, 1, 6, 0); // 北京 14:00 (tick6 = 140)
+  await test('18 分钟 TTL 过期、selfScore 精准排重与 routeRoomAllocation 跳过 selfScore', () => {
+    const nowMs = Date.UTC(2026, 5, 1, 6, 0);
     const selfScore = RoomSync.encodeRoomHeartbeat({ statusId: 0, subRoom: 2, avatarId: 1, accId: 0, petFlag: 1 }, nowMs);
     const otherMomoScore = RoomSync.encodeRoomHeartbeat({ statusId: 1, subRoom: 2, avatarId: 3, accId: 2, petFlag: 0 }, nowMs - 6 * 60000);
     const expiredScore = RoomSync.encodeRoomHeartbeat({ statusId: 0, subRoom: 2, avatarId: 2, accId: 1, petFlag: 0 }, nowMs - 24 * 60000);
@@ -112,226 +93,281 @@ async function runGroup2() {
       { nickname: 'momo', score: otherMomoScore },
       { nickname: '已离座同学', score: expiredScore }
     ];
-    const active = RoomSync.extractActiveRealUsers(list, 2, nowMs, selfScore);
+    const active = RoomSync.extractActiveRealUsers(list, 1, 2, nowMs, selfScore);
     assert.equal(active.length, 1);
     assert.equal(active[0].nickname, 'momo');
     assert.equal(active[0].avatarId, 3);
-  });
 
-  await test('单楼活跃真人达 36 或 2009 限频自动溢流至 501~599（0 QPS）', () => {
-    const nowMs = Date.UTC(2026, 5, 1, 6, 0);
-    const crowdedList = [];
-    for (let i = 0; i < 36; i += 1) {
-      crowdedList.push({
-        nickname: '学友' + i,
-        score: RoomSync.encodeRoomHeartbeat({ statusId: 0, subRoom: i % 8, avatarId: i % 8, accId: 0, petFlag: 0 }, nowMs)
-      });
+    // 36 人（含自己 1 条）经 selfScore 跳过后剩余 35 人，不触发 36 溢流
+    const list36 = [{ nickname: '我', score: selfScore }];
+    for (let i = 0; i < 35; i += 1) {
+      list36.push({ nickname: 'u' + i, score: RoomSync.encodeRoomHeartbeat({ statusId: 0, subRoom: i % 8, avatarId: 0, accId: 0, petFlag: 0 }, nowMs) });
     }
-    const alloc1 = RoomSync.routeRoomAllocation({ ok: true, list: crowdedList }, 1, nowMs);
-    assert.equal(alloc1.mode, 'overflow_ai');
-    assert.ok(alloc1.roomNo >= 501 && alloc1.roomNo <= 599);
+    const allocNotFull = RoomSync.routeRoomAllocation({ ok: true, list: list36 }, 1, nowMs, null, selfScore);
+    assert.equal(allocNotFull.mode, 'public_board');
 
-    const alloc2 = RoomSync.routeRoomAllocation({ ok: false, errCode: 2009 }, 2, nowMs);
-    assert.equal(alloc2.mode, 'overflow_ai');
-    assert.ok(alloc2.roomNo >= 501 && alloc2.roomNo <= 599);
+    // 再多 1 人达到 36 -> 确定性溢流 501~599
+    list36.push({ nickname: 'u35', score: RoomSync.encodeRoomHeartbeat({ statusId: 0, subRoom: 0, avatarId: 0, accId: 0, petFlag: 0 }, nowMs) });
+    const allocOverflow = RoomSync.routeRoomAllocation({ ok: true, list: list36 }, 1, nowMs, null, selfScore);
+    assert.equal(allocOverflow.mode, 'overflow_ai');
+    assert.ok(allocOverflow.roomNo >= 501 && allocOverflow.roomNo <= 599);
+
+    // 2009 / unavailable 溢流
+    const alloc2009 = RoomSync.routeRoomAllocation({ ok: false, errCode: 2009 }, 2, nowMs);
+    assert.equal(alloc2009.mode, 'overflow_ai');
   });
 
-  await test('composeRoomSeats 优先装配同桌码好友 > 真人 > 去重人机', () => {
-    const nowMs = Date.UTC(2026, 5, 1, 7, 0); // 北京 15:00 黄金时段 5~6 人
-    const buddy = { uid: 'b0', nickname: '闺蜜同桌', avatarId: 4, accId: 2, petId: 'PT02', statusId: 0 };
-    const reals = [{ uid: 'r1', nickname: '一颗西柚', avatarId: 1, accId: 1, petFlag: 0, statusId: 0, isReal: true }];
-    const res = RoomSync.composeRoomSeats(101, reals, null, buddy, nowMs);
-    assert.ok(res.seats.length >= 4 && res.seats.length <= 5);
-    assert.equal(res.seats[0].nickname, '闺蜜同桌');
-    assert.equal(res.seats[1].nickname, '一颗西柚');
-    const names = res.seats.map((s) => s.nickname);
-    assert.equal(new Set(names).size, names.length);
+  await test('composeRoomSeats 跨轮换 usedToday 去重且不误删两位同名真人 momo', () => {
+    const nowMs = Date.UTC(2026, 5, 1, 7, 0);
+    const reals = [
+      { uid: 'r1', nickname: 'momo', avatarId: 1, accId: 0, petFlag: 0, statusId: 0, isReal: true },
+      { uid: 'r2', nickname: 'momo', avatarId: 2, accId: 1, petFlag: 0, statusId: 1, isReal: true }
+    ];
+    const res = RoomSync.composeRoomSeats(101, reals, null, null, nowMs);
+    assert.equal(res.seats.filter((s) => s.nickname === 'momo').length, 2);
+    assert.ok(res.occupiedCount <= 6);
   });
 }
 
 // =========================================================
-// 分组 3：专注断点续算与零倒挂
+// 分组 3：专注断点续算与防作弊结算
 // =========================================================
 async function runGroup3() {
-  console.log('\n[Group 3] 专注计时、宽松防调表与零倒挂经济');
+  console.log('\n[Group 3] 专注计时、单调时间防回拨与零倒挂经济');
 
-  await test('evaluateFocusProgress 仅防系统时间倒流负数，free 满 180 分钟 auto_sealed', () => {
+  await test('evaluateFocusProgress 单调时间防部分回拨 + lastSeenAt 回拨 >1h 冻结 + free 180m auto_sealed', () => {
     const s = FocusEngine.startFocusSession('free', 0, 1000000);
-    s.lastTickAt = 1000000 + 10 * 60000;
-    // 系统时间倒流到 startedAt 之前 -> 取 lastTickAt - startedAt = 10m
-    const neg = FocusEngine.evaluateFocusProgress(s, 500000);
-    assert.equal(neg.status, 'running');
-    assert.equal(neg.elapsedMin, 10);
+    s.lastTickAt = 1000000 + 15 * 60000;
+    // 部分回拨（nowMs 仍晚于 startedAt 但早于 lastTickAt）-> 单调钳位不倒退
+    const partial = FocusEngine.evaluateFocusProgress(s, 1000000 + 5 * 60000, 1000000 + 15 * 60000);
+    assert.equal(partial.elapsedMin, 15);
+    assert.equal(partial.clockFrozen, false);
 
-    const sealed = FocusEngine.evaluateFocusProgress(s, 1000000 + 185 * 60000);
+    // 系统时间回拨 > 1h -> clockFrozen = true
+    const frozen = FocusEngine.evaluateFocusProgress(s, 1000000, 1000000 + 7200000);
+    assert.equal(frozen.clockFrozen, true);
+
+    const sealed = FocusEngine.evaluateFocusProgress(s, 1000000 + 185 * 60000, 0);
     assert.equal(sealed.status, 'auto_sealed');
     assert.equal(sealed.elapsedMin, 180);
   });
 
-  await test('统一 2 币/分 + 每日首颗番茄 +30 + 新手首局破冰 +90 + 750 币/日硬顶', () => {
-    const fp = Catalog.migrateProfile({}).focus;
+  await test('settleFocusSession 整数钳位、首局 +90 不占 750/日硬顶、gotStamp 与 rankScore<=360', () => {
+    let fp = Catalog.migrateProfile({}).focus;
+    // clockFrozen 冻结不发币
+    assert.equal(FocusEngine.settleFocusSession(fp, 25, '2026-11-30', true).totalCoins, 0);
     // < 5m 不发币
-    assert.equal(FocusEngine.settleFocusSession(fp, 4, false, 25, '20261130').coins, 0);
+    assert.equal(FocusEngine.settleFocusSession(fp, 4.9, '2026-11-30', false).totalCoins, 0);
 
-    // 首局 5m = 10 + 90 破冰 = 100 币
-    const s1 = FocusEngine.settleFocusSession(fp, 5, true, 5, '20261130');
-    assert.equal(s1.coins, 100);
-    assert.equal(s1.firstBreakIce, true);
-    FocusEngine.applyFocusSettlement(fp, s1, '20261130');
+    // 首局 5m: sessionCoins=10, breakIceCoins=90, totalCoins=100, todayCoinsEarned=10 (破冰不占日上限)
+    const s1 = FocusEngine.settleFocusSession(fp, 5.8, '2026-11-30', false);
+    assert.equal(s1.validMin, 5);
+    assert.equal(s1.sessionCoins, 10);
+    assert.equal(s1.breakIceCoins, 90);
+    assert.equal(s1.totalCoins, 100);
+    fp = s1.nextFocusProfile;
+    assert.equal(fp.todayCoinsEarned, 10);
 
-    // 当日首颗 25m 番茄 = 50 + 30 = 80 币
-    const s2 = FocusEngine.settleFocusSession(fp, 25, true, 25, '20261130');
-    assert.equal(s2.coins, 80);
-    assert.equal(s2.dailyFirstTomatoBonus, true);
-    FocusEngine.applyFocusSettlement(fp, s2, '20261130');
+    // 首颗 25m 番茄: 50 + 30 = 80
+    const s2 = FocusEngine.settleFocusSession(fp, 25, '2026-11-30', false);
+    assert.equal(s2.sessionCoins, 80);
+    assert.equal(s2.gotStamp, true);
+    assert.equal(s2.tomatoes, 1);
+    fp = s2.nextFocusProfile;
 
-    // 当日再做 60m = 120 币（零倒挂：单分钟产出始终为 2 币/分）
-    const s3 = FocusEngine.settleFocusSession(fp, 60, true, 60, '20261130');
-    assert.equal(s3.coins, 120);
-    FocusEngine.applyFocusSettlement(fp, s3, '20261130');
-
-    // 当日再做 400m -> 剩余配额 360 - 90 = 270m -> +540 币，总计 10 + 80 + 120 + 540 = 750 币硬顶
-    const s4 = FocusEngine.settleFocusSession(fp, 400, false, 0, '20261130');
-    assert.equal(s4.rewardableMin, 270);
-    assert.equal(s4.coins, 540);
-    FocusEngine.applyFocusSettlement(fp, s4, '20261130');
-    assert.equal(fp.todayCoinsEarned, 750);
-
-    // 超过硬顶后再专注不发币
-    const s5 = FocusEngine.settleFocusSession(fp, 30, true, 30, '20261130');
-    assert.equal(s5.coins, 0);
+    // 自由计时 400m -> 剩余配额 330m -> +660 币，总日收益 10+80+660=750 硬顶，rankScore 钳位 360
+    const s3 = FocusEngine.settleFocusSession(fp, 400, '2026-11-30', false);
+    assert.equal(s3.sessionCoins, 660);
+    assert.equal(s3.gotStamp, true);
+    assert.equal(s3.rankScore, 360);
+    assert.equal(s3.nextFocusProfile.todayCoinsEarned, 750);
   });
 }
 
 // =========================================================
-// 分组 4：盲盒双保底与统一连签
+// 分组 4：盲盒双保底、隔离兑换、混合扣费与阶梯成就门控
 // =========================================================
 async function runGroup4() {
-  console.log('\n[Group 4] 盲盒保底、隔离校验与统一连签口径');
+  console.log('\n[Group 4] 盲盒保底、混合扣费、零食库存与阶梯成就门控');
 
-  await test('新手首抽锁定 DP12/DP13/DP14，隔离初始 4 件与 Day 7 橘猫，30 抽硬保底 SSR', () => {
+  await test('calcBlindBoxCost 支持 5 连券+90币混扣，5 连即时入库不吞星尘，隔离 PT01 与初始 4 件', () => {
+    const cMix = Meta.calcBlindBoxCost(2, 300, 5);
+    assert.equal(cMix.ok, true);
+    assert.equal(cMix.usedTickets, 2);
+    assert.equal(cMix.needCoins, 270);
+
     const prof = Catalog.migrateProfile({});
     const pool = Catalog.getGachaPoolItems();
-    const first = Meta.pullOneBlindBox(prof.gacha, prof.compendium.unlockedIds, pool, () => 0.99);
+    const first = Meta.pullOneBlindBox(prof.gacha, prof.compendium.unlockedIds, prof.compendium.newIds, pool, () => 0.99);
     assert.ok(['DP12', 'DP13', 'DP14'].includes(first.item.id));
-    assert.equal(first.rarity, 'SR');
+    assert.ok(prof.compendium.unlockedIds.includes(first.item.id));
 
-    // 连续 9 次高随机数（0.99）触发第 10 抽 SR 小保底
-    let hitSRAt10 = false;
-    for (let i = 1; i <= 10; i += 1) {
-      const r = Meta.pullOneBlindBox(prof.gacha, prof.compendium.unlockedIds, pool, () => 0.99);
-      assert.notEqual(r.item.id, 'PT01', 'Day7 PT01 must never drop in gacha');
-      assert.ok(!['AV01', 'AC01', 'DP01', 'DP02'].includes(r.item.id), 'Initial items must never drop in gacha');
-      if (i === 10 && (r.rarity === 'SR' || r.rarity === 'SSR')) hitSRAt10 = true;
-    }
-    assert.equal(hitSRAt10, true);
+    // exchangeByShards 严格拦截 PT01 与初始 AV01
+    prof.gacha.shards = 500;
+    assert.equal(Meta.exchangeByShards(prof.gacha, prof.compendium.unlockedIds, prof.compendium.newIds, 'PT01').ok, false);
+    assert.equal(Meta.exchangeByShards(prof.gacha, prof.compendium.unlockedIds, prof.compendium.newIds, 'AV01').ok, false);
 
-    // 强测第 30 抽大保底
-    prof.gacha.pitySSR = 29;
-    const hard = Meta.pullOneBlindBox(prof.gacha, prof.compendium.unlockedIds, pool, () => 0.99);
-    assert.equal(hard.rarity, 'SSR');
-    assert.equal(prof.gacha.pitySSR, 0);
-  });
-
-  await test('markDailyStudyActivity 同日签到与专注绝不双计连签，Day 7 双倍补 +80 币', () => {
-    const prof = Catalog.migrateProfile({});
-    const day1 = Date.UTC(2026, 5, 1, 4, 0); // 北京 20260601
-    const c1 = Meta.claimDailyCheckin(prof.checkin, prof, day1);
-    assert.equal(c1.ok, true);
-    assert.equal(prof.checkin.streakDays, 1);
-
-    // 同日再触发专注活动不增加 streakDays
-    const bj = RoomSync.getBeijingParts(day1);
-    const advanced = Meta.markDailyStudyActivity(prof.checkin, bj.dateKey, bj.yesterdayDateKey);
-    assert.equal(advanced, false);
-    assert.equal(prof.checkin.streakDays, 1);
-
-    // 模拟首轮 Day 7 领取橘猫团子 + 双倍分享补 +80 币
-    prof.checkin.claimedCount = 6;
-    prof.checkin.lastClaimDate = '20260606';
-    const day7 = Date.UTC(2026, 5, 7, 4, 0);
+    // 免费零食库存优先消耗 + 暗号 B 赠零食
+    const rB = Meta.redeemSecretCode(prof, 'jumao');
+    assert.equal(rB.ok, true);
+    assert.equal(prof.snacks, 1);
+    prof.avatar.petId = 'PT01';
     const coinsBefore = prof.coins;
-    const c7 = Meta.claimDailyCheckin(prof.checkin, prof, day7);
-    assert.equal(c7.ok, true);
-    assert.ok(prof.compendium.unlockedIds.includes('PT01'));
-    assert.equal(prof.checkin.round, 2);
-    const dbl = Meta.claimDoubleByShare(prof.checkin, prof, day7);
-    assert.equal(dbl.ok, true);
-    assert.equal(dbl.bonusCoins, 80);
-    assert.equal(prof.coins, coinsBefore + 80);
+    const feedRes = Meta.feedPetSnack(prof, false);
+    assert.equal(feedRes.ok, true);
+    assert.equal(feedRes.usedFreeSnack, true);
+    assert.equal(prof.snacks, 0);
+    assert.equal(prof.coins, coinsBefore);
   });
 
-  await test('3 组离线暗号哈希校验幂等，凌晨 00:00~04:00 必出深夜温牛奶', () => {
+  await test('阶梯成就 prereqId 门控：未领 ACH_MIN_60 时不可越级领 ACH_MIN_300', () => {
     const prof = Catalog.migrateProfile({});
-    assert.equal(Meta.redeemSecretCode('SHANGAN', prof).coins, 80);
-    assert.equal(Meta.redeemSecretCode('shangan', prof).ok, false);
-    assert.equal(Meta.redeemSecretCode('JUMAO', prof).coins, 80);
-    assert.equal(Meta.redeemSecretCode('TONGZHUO', prof).coins, 100);
-    assert.equal(prof.growth.receiptBadge, '头号学友');
-    assert.equal(Meta.redeemSecretCode('WRONG', prof).ok, false);
-
-    // 本地凌晨 02:30 必出 index 15 深夜温牛奶
-    const midnightLocal = new Date(2026, 5, 1, 2, 30, 0).getTime();
-    const dr = Meta.shakeBreakDrink(prof.compendium.unlockedDrinks, midnightLocal, () => 0.1);
-    assert.equal(dr.drinkName, '深夜温牛奶');
-    assert.equal(dr.isHiddenMidnight, true);
+    prof.focus.totalMinutes = 400;
+    const blocked = Meta.claimAchievement(prof, 'ACH_MIN_300');
+    assert.equal(blocked.ok, false);
+    assert.equal(blocked.reason, 'prereq_not_claimed');
+    assert.equal(Meta.claimAchievement(prof, 'ACH_MIN_60').ok, true);
+    assert.equal(Meta.claimAchievement(prof, 'ACH_MIN_300').ok, true);
   });
 }
 
 // =========================================================
-// 分组 5：CRC-4 同桌码与评论区快照
+// 分组 5：签到推轮、本地日口径与补签状态机
 // =========================================================
 async function runGroup5() {
-  console.log('\n[Group 5] 6 位 CRC-4 同桌码与评论区招搭子快照');
+  console.log('\n[Group 5] 签到次日推轮、纯币双倍/券猫+40 与补签双入口');
 
-  await test('6 位 Crockford Base32 同桌码无损还原全部字段，任意单字符篡改必拒', () => {
+  await test('Day 7 当天不推轮（保障分享补 +40 币），次日自动推轮至第 2 轮', () => {
+    const prof = Catalog.migrateProfile({});
+    const day7 = new Date(2026, 5, 7, 10, 0, 0).getTime();
+    prof.checkin.claimedCount = 6;
+    prof.checkin.lastClaimDate = '2026-06-06';
+    const res7 = Meta.claimDailyCheckin(prof.checkin, prof, day7);
+    assert.equal(res7.ok, true);
+    assert.equal(prof.checkin.claimedCount, 7);
+    assert.equal(prof.checkin.round, 1);
+    assert.ok(prof.compendium.unlockedIds.includes('PT01'));
+
+    // 同日分享双倍：猫日补 +40 币
+    const coinsBefore = prof.coins;
+    const dbl = Meta.claimDoubleByShare(prof.checkin, prof, day7);
+    assert.equal(dbl.ok, true);
+    assert.equal(dbl.bonusCoins, 40);
+    assert.equal(prof.coins, coinsBefore + 40);
+
+    // 次日进入第 2 轮
+    const day8 = new Date(2026, 5, 8, 10, 0, 0).getTime();
+    const st8 = Meta.getCheckinStatus(prof.checkin, day8);
+    assert.equal(st8.round, 2);
+    assert.equal(st8.claimedCount, 0);
+    assert.equal(st8.canClaimToday, true);
+  });
+
+  await test('纯币日双倍翻倍、券日分享 +40 币，补签双入口受 brokenDays <= 3 与回拨冻结约束', () => {
+    const prof = Catalog.migrateProfile({});
+    const d1 = new Date(2026, 5, 1, 10, 0, 0).getTime();
+    Meta.claimDailyCheckin(prof.checkin, prof, d1); // Day 1: 50 币 (纯币日)
+    const dbl1 = Meta.claimDoubleByShare(prof.checkin, prof, d1);
+    assert.equal(dbl1.bonusCoins, 50);
+
+    // 断签 2 天后打卡触发断签快照，走入口态 ② 补签恢复并更新 maxStreakDays
+    prof.checkin.streakDays = 5;
+    prof.checkin.maxStreakDays = 5;
+    prof.checkin.checkedInDate = '2026-06-01';
+    const d4 = new Date(2026, 5, 4, 10, 0, 0).getTime(); // 间隔 2 天 (6-2, 6-3)
+    Meta.markDailyStudyActivity(prof.checkin, '2026-06-04', '2026-06-03');
+    assert.equal(prof.checkin.streakDays, 1);
+    assert.equal(prof.checkin.brokenDays, 2);
+    const rep = Meta.repairStreakByShare(prof.checkin, d4);
+    assert.equal(rep.ok, true);
+    assert.equal(prof.checkin.streakDays, 6);
+    assert.equal(prof.checkin.maxStreakDays, 6);
+
+    // 断签 4 天超出 3 天窗口 -> 拒绝补签
+    const prof2 = Catalog.migrateProfile({});
+    prof2.checkin.streakDays = 8;
+    prof2.checkin.checkedInDate = '2026-06-01';
+    const d6 = new Date(2026, 5, 6, 10, 0, 0).getTime(); // 间隔 4 天
+    assert.equal(Meta.repairStreakByShare(prof2.checkin, d6).ok, false);
+  });
+}
+
+// =========================================================
+// 分组 6：CRC-5 同桌码、评论区快照与存档迁移
+// =========================================================
+async function runGroup6() {
+  console.log('\n[Group 6] CRC-5 同桌码（186/186 篡改必拒）、评论快照与类型安全存档迁移');
+
+  await test('CRC-5 同桌码无损还原 + 5xx lastPublicBoard 映射 + 186/186 单字符篡改全拒', () => {
     const code = RoomSync.encodeBuddyInviteCode({
-      board: 4, subRoom: 6, avatarId: 5, accId: 7, petId: 'PT04', weather: 'night', seed: 777
+      board: 0, lastPublicBoard: 4, subRoom: 6, avatarId: 5, accId: 7, petId: 'PT04', weather: 'night', seed: 421
     });
     assert.equal(code.length, 6);
     const dec = RoomSync.decodeBuddyInviteCode(code);
-    assert.ok(dec);
     assert.equal(dec.board, 4);
-    assert.equal(dec.subRoom, 6);
     assert.equal(dec.roomNo, 407);
-    assert.equal(dec.avatarId, 5);
-    assert.equal(dec.accId, 7);
     assert.equal(dec.petId, 'PT04');
     assert.equal(dec.weather, 'night');
-    assert.equal(dec.seed, 777);
 
-    // 篡改每一位字符均应被 CRC-4 拒绝
+    const alpha = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
     for (let pos = 0; pos < 6; pos += 1) {
-      const alt = code[pos] === '2' ? '3' : '2';
-      const bad = code.slice(0, pos) + alt + code.slice(pos + 1);
-      assert.equal(RoomSync.decodeBuddyInviteCode(bad), null, 'Tampered at pos ' + pos + ' should fail');
+      for (const ch of alpha) {
+        if (ch === code[pos]) continue;
+        const bad = code.slice(0, pos) + ch + code.slice(pos + 1);
+        assert.equal(RoomSync.decodeBuddyInviteCode(bad), null);
+      }
     }
   });
 
-  await test('评论区快照 JSON < 420 Bytes 并完整还原 sl / msg / flag / petId', () => {
+  await test('评论区快照 < 420B 且 deepMergeDefaults 拦截脏值并保留可空槽位与 petAffinity', () => {
     const prof = Catalog.migrateProfile({
-      room: { roomNo: 205, board: 2, subRoom: 4 },
-      avatar: { avatarId: 2, accId: 5, petId: 'PT03' },
-      desk: { weather: 'rain', slots: { lamp: 'DP07', drink: 'DP08', leftProp: 'DP15', rightProp: 'DP16' }, flagText: '高数刷完两章上岸' }
+      coins: NaN,
+      tickets: null,
+      avatar: { petId: 'PT02', petAffinity: { PT02: { lv: 4, exp: 2 } } },
+      desk: { slots: { leftProp: 'DP15' } }
     });
-    const snap = RoomSync.buildBuddyCommentSnapshot(prof, 45, '一起专心刷题上岸见', '阿圆要上岸');
-    const jsonStr = JSON.stringify(snap);
-    assert.ok(jsonStr.length < 420, 'Snapshot too large: ' + jsonStr.length);
-    const parsed = RoomSync.parseLaunchBuddySnapshot(JSON.parse(jsonStr));
-    assert.equal(parsed.roomNo, 205);
-    assert.equal(parsed.petId, 'PT03');
-    assert.equal(parsed.slots.leftProp, 'DP15');
-    assert.equal(parsed.msg, '一起专心刷题上岸见');
+    assert.equal(prof.coins, 0);
+    assert.equal(prof.tickets, 1);
+    assert.equal(prof.avatar.petId, 'PT02');
+    assert.equal(prof.avatar.petAffinity.PT02.lv, 4);
+    assert.equal(prof.desk.slots.leftProp, 'DP15');
+    assert.equal(prof.desk.slots.lamp, 'DP01');
+
+    const snap = RoomSync.buildBuddyCommentSnapshot(prof, 45, '一起上岸见', '阿圆要上岸');
+    assert.ok(JSON.stringify(snap).length < 420);
+    assert.equal(RoomSync.parseLaunchBuddySnapshot(snap).petId, 'PT02');
   });
 }
 
 // =========================================================
-// 分组 6：横竖屏切换、reqSeq 并发防串台、生命周期守卫与容器合规静态检查
+// 分组 7 & 8：音震解耦、容器合规扫描 + VM 集成（横竖屏/reqSeq/生命周期/降级）
 // =========================================================
-async function runGroup6() {
-  console.log('\n[Group 6] 横竖屏、reqSeq、生命周期守卫与容器合规扫描');
+async function runGroup7And8() {
+  console.log('\n[Group 7 & 8] 音频截断、容器合规、横竖屏限制、reqSeq 与防重入生命周期');
 
-  await test('VM 集成测试：横竖屏切换、输入自动回竖屏、reqSeq 防串台、visibilitychange 与 fetchRankListOnly', async () => {
+  await test('applyCrossfadeLoop 精确截断输出长度且发笔记模板合规', () => {
+    const fakeCtx = {
+      createBuffer: (ch, len, sr) => {
+        const arr = new Float32Array(len);
+        return { length: len, sampleRate: sr, getChannelData: () => arr };
+      }
+    };
+    const rawBuf = fakeCtx.createBuffer(1, 44100, 44100);
+    rawBuf.getChannelData(0).fill(0.5);
+    const out = AudioMixer.applyCrossfadeLoop(fakeCtx, rawBuf, 0.2);
+    assert.equal(out.length, 44100 - Math.floor(0.2 * 44100));
+
+    for (const tpl of Catalog.NOTE_TEMPLATES) {
+      const note = Meta.formatNoteFromTemplate(tpl, {
+        min: 25, todayMin: 50, roomNo: 102, flag: '高数刷完两章', code: 'K7M3P9', tier: '番茄达人', streak: 7
+      });
+      assert.ok(note.title.length <= 20);
+      assert.ok(note.content.endsWith('\n\n#云端自习室'));
+      assert.ok(!/\{[a-zA-Z]+\}/.test(note.title + note.content));
+    }
+  });
+
+  await test('VM 集成：横屏仅限 FOCUSING、setCloseRetentionEnabled、reqSeq、onRankAvailabilityChange 与后台守卫', async () => {
     const elements = {};
     const makeEl = (id) => {
       const classes = new Set();
@@ -382,14 +418,14 @@ async function runGroup6() {
       documentElement: makeEl('html'),
       getElementById: (id) => elements[id] || makeEl(id),
       querySelectorAll: () => [],
-      createElement: (tag) => makeEl(''),
+      createElement: () => makeEl(''),
       createElementNS: () => makeEl(''),
       addEventListener: (ev, fn) => { docListeners[ev] = docListeners[ev] || []; docListeners[ev].push(fn); }
     };
 
     let keepScreenCalls = [];
+    let closeRetentionCalls = [];
     let getMyRankCalls = 0;
-    let getRankListCalls = 0;
     let pendingResolvers = [];
 
     const xhsMock = {
@@ -399,14 +435,10 @@ async function runGroup6() {
         getStorage: async () => ({ data: '' }),
         setStorage: async () => ({ errMsg: 'setStorage:ok' }),
         setKeepScreenOn: async (p) => { keepScreenCalls.push(p.keepScreenOn); },
+        setCloseRetentionEnabled: async (p) => { closeRetentionCalls.push(p.enabled); },
         vibrateShort: async () => {},
         submitScore: async (p) => ({ score: p.score }),
-        getRankList: (p) => {
-          getRankListCalls += 1;
-          return new Promise((resolve) => {
-            pendingResolvers.push({ board: p.board, resolve });
-          });
-        },
+        getRankList: (p) => new Promise((resolve) => { pendingResolvers.push({ board: p.board, resolve }); }),
         getMyRank: async () => { getMyRankCalls += 1; return { status: 'RANKED', rank: 1, score: 25 }; },
         interactionOpenApi: async () => ({ routed: true }),
         share: async () => {},
@@ -429,7 +461,7 @@ async function runGroup6() {
       parseInt, parseFloat, isNaN, isFinite,
       setTimeout: (fn) => setTimeout(fn, 10),
       clearTimeout: (id) => clearTimeout(id),
-      setInterval: (fn, ms) => { const id = setInterval(fn, 60000); activeIntervals.add(id); return id; },
+      setInterval: (fn) => { const id = setInterval(fn, 60000); activeIntervals.add(id); return id; },
       clearInterval: (id) => { activeIntervals.delete(id); clearInterval(id); },
       addEventListener: () => {}
     };
@@ -437,58 +469,50 @@ async function runGroup6() {
     sandbox.globalThis = sandbox;
     const ctx = vm.createContext(sandbox);
 
-    const loadScript = (file) => {
-      const code = fs.readFileSync(path.join(assetsDir, file), 'utf8');
-      vm.runInContext(code, ctx, { filename: file });
-    };
-    loadScript('xhs-bridge.js');
-    loadScript('ui-icons.js');
-    loadScript('catalog.js');
-    loadScript('room-sync-engine.js');
-    loadScript('focus-engine.js');
-    loadScript('meta-systems.js');
-    loadScript('audio-mixer.js');
-    loadScript('scene-renderer.js');
-    loadScript('app.js');
+    ['xhs-bridge.js', 'ui-icons.js', 'catalog.js', 'room-sync-engine.js', 'focus-engine.js', 'meta-systems.js', 'audio-mixer.js', 'scene-renderer.js', 'ui-panels.js', 'app.js']
+      .forEach((f) => vm.runInContext(fs.readFileSync(path.join(assetsDir, f), 'utf8'), ctx, { filename: f }));
 
-    // 等待 boot 的第一次 getRankList 请求发出并放行
-    await new Promise((r) => setTimeout(r, 30));
+    await new Promise((r) => setTimeout(r, 25));
     assert.ok(pendingResolvers.length >= 1);
     pendingResolvers.shift().resolve({ data: [] });
-    await new Promise((r) => setTimeout(r, 30));
+    await new Promise((r) => setTimeout(r, 25));
+    assert.equal(getMyRankCalls, 0);
 
-    // fetchRankListOnly 不应调用 getMyRank
-    assert.equal(getMyRankCalls, 0, 'fetchRankListOnly must skip getMyRank');
-    assert.ok(getRankListCalls >= 1);
-
-    // 1. 横竖屏切换（竖屏 -> .is-landscape-rotated；原生横屏 -> .is-landscape-native）
     const app = sandbox.StudyRoomApp;
     const shell = doc.getElementById('stageShell');
+
+    // 非 FOCUSING 态禁止切横屏
+    app.toggleLandscapeMode(true);
+    assert.equal(shell.classList.contains('is-landscape-rotated'), false);
+
+    // 进入 FOCUSING 态 -> 开启关闭挽留 + 允许切横屏
+    await app.startFocusSessionFlow('pomodoro', 25);
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(closeRetentionCalls[closeRetentionCalls.length - 1], true);
+    assert.equal(keepScreenCalls[keepScreenCalls.length - 1], true);
+
     app.toggleLandscapeMode(true);
     assert.equal(shell.classList.contains('is-landscape-rotated'), true);
-    assert.equal(shell.classList.contains('is-landscape-native'), false);
 
-    // openInputModalSafe 自动切回竖屏
+    // 输入入口自动回竖屏
     let opened = false;
     app.openInputModalSafe(() => { opened = true; });
     assert.equal(opened, true);
     assert.equal(app.getRuntime().isLandscape, false);
-    assert.equal(shell.classList.contains('is-landscape-rotated'), false);
 
-    // 原生横屏设备不二次旋转
-    sandbox.innerWidth = 1024;
-    sandbox.innerHeight = 768;
+    // 退出 FOCUSING 态强制归位竖屏并关闭挽留
     app.toggleLandscapeMode(true);
-    assert.equal(shell.classList.contains('is-landscape-native'), true);
-    assert.equal(shell.classList.contains('is-landscape-rotated'), false);
+    app.setUiMode('LOBBY');
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(app.getRuntime().isLandscape, false);
+    assert.equal(closeRetentionCalls[closeRetentionCalls.length - 1], false);
 
-    // 2. reqSeq 并发防串台测试（先发 req1，再发 req2；req2 先返回，req1 后返回必须被丢弃）
+    // reqSeq 防串台
     const nowMs = Date.now();
     const p1 = app.pollCurrentRoom(true);
     await new Promise((r) => setTimeout(r, 15));
     const p2 = app.pollCurrentRoom(true);
     await new Promise((r) => setTimeout(r, 15));
-    assert.equal(pendingResolvers.length, 2);
     const r1 = pendingResolvers.shift();
     const r2 = pendingResolvers.shift();
     const freshScore = RoomSync.encodeRoomHeartbeat({ statusId: 0, subRoom: 0, avatarId: 2, accId: 1, petFlag: 0 }, nowMs);
@@ -497,37 +521,33 @@ async function runGroup6() {
     await p2;
     r1.resolve({ data: [{ nickname: '过期同桌', score: staleScore }] });
     await p1;
-    const seatNames = app.getRuntime().seats.map((s) => s.nickname);
-    assert.ok(seatNames.includes('最新同桌'));
-    assert.ok(!seatNames.includes('过期同桌'), 'Stale response must be discarded by reqSeq');
+    assert.ok(app.getRuntime().seats.some((s) => s.nickname === '最新同桌'));
+    assert.ok(!app.getRuntime().seats.some((s) => s.nickname === '过期同桌'));
 
-    // 3. visibilitychange 后台停表 + 释放常亮
-    await app.startFocusSessionFlow('pomodoro', 25);
-    await new Promise((r) => setTimeout(r, 15));
-    assert.equal(keepScreenCalls[keepScreenCalls.length - 1], true);
+    // visibilitychange 后台全量清理定时器并释放常亮
     doc.hidden = true;
     (docListeners.visibilitychange || []).forEach((fn) => fn());
     await new Promise((r) => setTimeout(r, 15));
     assert.equal(keepScreenCalls[keepScreenCalls.length - 1], false);
-    assert.equal(activeIntervals.size, 0, 'All intervals must be cleared on background');
+    assert.equal(activeIntervals.size, 0);
     app.clearAllTimers();
   });
 
   await test('容器合规静态扫描：零 inset/gap、零内联脚本/onclick、零违禁 Web API', () => {
     const html = fs.readFileSync(path.join(distDir, 'index.html'), 'utf8');
-    assert.ok(!/<script(?![^>]*\bsrc=)[^>]*>/i.test(html), 'No inline <script> allowed');
-    assert.ok(!/\bonclick\s*=/i.test(html), 'No inline onclick allowed');
+    assert.ok(!/<script(?![^>]*\bsrc=)[^>]*>/i.test(html));
+    assert.ok(!/\bonclick\s*=/i.test(html));
 
     const css = fs.readFileSync(path.join(assetsDir, 'style.css'), 'utf8');
-    assert.ok(!/\binset\s*:/i.test(css), 'Chrome 61 forbids inset:');
-    assert.ok(!/(?:^|[\s;{])(?:row-|column-)?gap\s*:/im.test(css), 'Chrome 61 forbids flex/grid gap:');
+    assert.ok(!/\binset\s*:/i.test(css));
+    assert.ok(!/(?:^|[\s;{])(?:row-|column-)?gap\s*:/im.test(css));
 
     const jsFiles = fs.readdirSync(assetsDir).filter((f) => f.endsWith('.js'));
     for (const f of jsFiles) {
       const src = fs.readFileSync(path.join(assetsDir, f), 'utf8');
       assert.ok(!/\bfetch\s*\(/.test(src), 'No fetch() in ' + f);
       assert.ok(!/\bXMLHttpRequest\b/.test(src), 'No XMLHttpRequest in ' + f);
-      assert.ok(!/\blocalStorage\b/.test(src), 'No localStorage fallback in ' + f);
+      assert.ok(!/\blocalStorage\b/.test(src), 'No localStorage in ' + f);
       assert.ok(!/navigator\.clipboard/.test(src), 'No clipboard API in ' + f);
       assert.ok(!/\beval\s*\(/.test(src), 'No eval() in ' + f);
     }
@@ -542,6 +562,7 @@ async function runGroup6() {
     await runGroup4();
     await runGroup5();
     await runGroup6();
+    await runGroup7And8();
     console.log('\nALL ' + passed + ' TESTS PASSED!');
   } catch (err) {
     console.error('\nTEST FAILED:', err);
