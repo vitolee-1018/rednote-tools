@@ -163,8 +163,9 @@
     };
   }
 
-  function formatDurationMMSS(ms) {
-    var totalSec = Math.max(0, Math.ceil((Number(ms) || 0) / 1000));
+  function formatDurationMMSS(ms, roundMode) {
+    var secFloat = (Number(ms) || 0) / 1000;
+    var totalSec = Math.max(0, roundMode === 'floor' ? Math.floor(secFloat) : Math.ceil(secFloat));
     var mins = Math.floor(totalSec / 60);
     var secs = totalSec % 60;
     return (mins < 10 ? '0' + mins : String(mins)) + ':' + (secs < 10 ? '0' + secs : String(secs));
