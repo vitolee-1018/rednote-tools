@@ -31,7 +31,11 @@
     pendingAvatarSync: false,
     pendingStudyRankSubmit: false,
     settlingFocus: false,
+    startingFocus: false,
     resumingForeground: false,
+    activeModal: '',
+    pendingReturnLobbyGuide: false,
+    returnLobbyGuideHandled: false,
     roomReqSeq: 0,
     rankReqSeq: 0,
     botPoolState: null,
@@ -60,6 +64,7 @@
     toastTimer: null,
     holdTimer: null,
     breakTimer: null,
+    petCheerTimer: null,
     holdStartAt: 0,
     cheerReplyTimers: [],
     hapticTimers: []
@@ -143,6 +148,20 @@
     renderStageCanvas();
   }
 
+  function updateLandscapeBtnDom(isLandscape) {
+    var btn = $('landscapeBtn');
+    if (!btn) return;
+    btn.textContent = '';
+    var ic = document.createElement('span');
+    ic.className = 'wc-icon wc-icon-sm wc-landscape';
+    ic.style.marginRight = '5px';
+    btn.appendChild(ic);
+    var txtNode = (typeof document.createTextNode === 'function')
+      ? document.createTextNode(isLandscape ? '竖屏' : '横屏立桌')
+      : (function () { var s = document.createElement('span'); s.textContent = isLandscape ? '竖屏' : '横屏立桌'; return s; }());
+    btn.appendChild(txtNode);
+  }
+
   function toggleLandscapeMode(enable) {
     if (enable && runtime.uiMode !== 'FOCUSING') return;
     var shell = $('stageShell');
@@ -151,11 +170,13 @@
     shell.classList.remove('is-landscape-rotated', 'is-landscape-native');
     if (!enable) {
       runtime.isLandscape = false;
+      updateLandscapeBtnDom(false);
       renderStageCanvas();
       return;
     }
     runtime.isLandscape = true;
     shell.classList.add(isNativeLandscape ? 'is-landscape-native' : 'is-landscape-rotated');
+    updateLandscapeBtnDom(true);
     renderStageCanvas();
   }
 
@@ -263,8 +284,8 @@
       runtime.breakRemainSec = 300;
       runtime.breakTimer = global.setInterval(function () {
         runtime.breakRemainSec = Math.max(0, runtime.breakRemainSec - 1);
-        var el = $('breakCountdownText');
-        if (el) el.textContent = '☕ 课间休息倒计时：' + FocusEngine.formatDurationMMSS(runtime.breakRemainSec * 1000) + '（可随时跳过）';
+        var el = $('breakCountdownVal');
+        if (el) el.textContent = FocusEngine.formatDurationMMSS(runtime.breakRemainSec * 1000);
         if (runtime.breakRemainSec <= 0) {
           global.clearInterval(runtime.breakTimer);
           runtime.breakTimer = null;
@@ -420,7 +441,8 @@
     var alloc = RoomSync.routeRoomAllocation(fetchRes, b, nowMs, requestedSubRoom, selfScore);
     if (alloc.mode === 'overflow_ai') {
       enterOverflowAiRoom(alloc.roomNo);
-      return;
+      persistProfile();
+      return { mode: 'overflow_ai', roomNo: alloc.roomNo, requestedFull: !!alloc.requestedFull };
     }
     profile.room.mode = 'public_board';
     profile.room.board = alloc.board;
@@ -438,11 +460,13 @@
     var seatRes = RoomSync.composeRoomSeats(alloc.roomNo, realUsers, runtime.botPoolState, runtime.invitedBuddy, nowMs);
     runtime.botPoolState = seatRes.botPoolState;
     runtime.seats = seatRes.seats;
+    persistProfile();
     updateHudAndDots();
     renderStageCanvas();
     startRoomSyncTimers();
     syncSelfHeartbeat();
     if (alloc.requestedFull) showToast('目标房间已满，已为你安排到同楼 ' + alloc.roomNo + ' 房~');
+    return { mode: 'public_board', roomNo: alloc.roomNo, requestedFull: !!alloc.requestedFull };
   }
 
   // =========================================================
@@ -471,6 +495,7 @@
 
   async function loadStudyLeaderboard(period) {
     if (period) runtime.rankPeriod = period;
+    panels.renderStudyLeaderboard(null, true);
     if (runtime.pendingStudyRankSubmit && profile.focus.todayRankMinutesBj >= 5) {
       await submitStudyLeaderboard(profile.focus.todayRankMinutesBj);
     }
@@ -489,8 +514,8 @@
     var s = profile.focus.activeSession;
     if (!s || !s.active) return;
     var timeText = s.mode === 'pomodoro'
-      ? FocusEngine.formatDurationMMSS(prog.remainMs)
-      : FocusEngine.formatDurationMMSS(prog.elapsedMs);
+      ? FocusEngine.formatDurationMMSS(prog.remainMs, 'ceil')
+      : FocusEngine.formatDurationMMSS(prog.elapsedMs, 'floor');
     if ($('focusClock')) $('focusClock').textContent = timeText;
     if ($('dimClock')) $('dimClock').textContent = timeText;
     if ($('focusModeLabel')) {
@@ -562,7 +587,8 @@
       runtime.petCheering = true;
       runtime.plantStage = 3;
       renderStageCanvas();
-      global.setTimeout(function () { runtime.petCheering = false; renderStageCanvas(); }, 3500);
+      if (runtime.petCheerTimer) global.clearTimeout(runtime.petCheerTimer);
+      runtime.petCheerTimer = global.setTimeout(function () { runtime.petCheerTimer = null; runtime.petCheering = false; renderStageCanvas(); }, 3500);
 
       if (evalRes.status === 'auto_sealed') {
         showToast(evalRes.message, 3500);
@@ -602,20 +628,26 @@
   }
 
   async function startFocusSessionFlow(mode, targetMinutes) {
-    // 必须在 await 之前同步调用 AudioMixer.unlockAndApply（兼容 iOS WKWebView 手势激活态）
-    if (!profile.settings.muted) {
-      AudioMixer.unlockAndApply(profile.settings);
+    if (runtime.startingFocus || (profile.focus.activeSession && profile.focus.activeSession.active)) return;
+    runtime.startingFocus = true;
+    try {
+      // 必须在 await 之前同步调用 AudioMixer.unlockAndApply（兼容 iOS WKWebView 手势激活态）
+      if (!profile.settings.muted) {
+        AudioMixer.unlockAndApply(profile.settings);
+      }
+      AudioMixer.triggerHaptic('light');
+      var nowMs = Date.now();
+      profile.focus.activeSession = FocusEngine.startFocusSession(mode, targetMinutes, nowMs);
+      runtime.plantStage = 0;
+      await persistProfile();
+      setUiMode('FOCUSING');
+      if (Bridge) Bridge.setKeepScreenOn(true);
+      updateFocusClockDom(FocusEngine.evaluateFocusProgress(profile.focus.activeSession, nowMs, profile.checkin.lastSeenAt));
+      startFocusUiTimer();
+      syncSelfHeartbeat();
+    } finally {
+      runtime.startingFocus = false;
     }
-    AudioMixer.triggerHaptic('light');
-    var nowMs = Date.now();
-    profile.focus.activeSession = FocusEngine.startFocusSession(mode, targetMinutes, nowMs);
-    runtime.plantStage = 0;
-    await persistProfile();
-    setUiMode('FOCUSING');
-    if (Bridge) Bridge.setKeepScreenOn(true);
-    updateFocusClockDom(FocusEngine.evaluateFocusProgress(profile.focus.activeSession, nowMs, profile.checkin.lastSeenAt));
-    startFocusUiTimer();
-    syncSelfHeartbeat();
   }
 
   async function reconcileFocusOnReturn(nowMs) {
@@ -712,6 +744,9 @@
       seed: RoomSync.fnv1a32(profile.desk.flagText || 'study') % 512
     });
     var localDateStr = Meta.getLocalDateKey(nowMs);
+    var ownedFrames = (profile.desk && Array.isArray(profile.desk.ownedFrames)) ? profile.desk.ownedFrames : [];
+    var ownedStickers = (profile.desk && Array.isArray(profile.desk.ownedStickers)) ? profile.desk.ownedStickers : [];
+    var petAff = (profile.avatar.petId && profile.avatar.petAffinity && profile.avatar.petAffinity[profile.avatar.petId]) || { lv: 1 };
     return {
       roomNo: profile.room.roomNo || 101,
       buildingName: bInfo ? bInfo.shortName : '我的好同桌',
@@ -722,19 +757,26 @@
       accId: profile.avatar.accId,
       petId: profile.avatar.petId,
       petName: petObj ? petObj.name : '值班橘猫',
+      petAffinityLv: petAff.lv || 1,
+      hasGoldFrame: ownedFrames.indexOf('FR_GOLD_21') >= 0,
+      hasCodeSticker: ownedStickers.indexOf('STK_CODE_A') >= 0,
       themeId: profile.desk.themeId,
       slots: profile.desk.slots,
       selectedStamp: profile.desk.selectedStamp,
       receiptBadge: (profile.desk.ownedReceiptBadges && profile.desk.ownedReceiptBadges[0]) || '',
       flagText: profile.desk.flagText,
       countdown: Meta.calcCountdownDays(profile.desk.countdown, nowMs),
-      sessionMin: (runtime.lastSettlement && runtime.lastSettlement.validMin) || Math.max(5, profile.focus.todayMinutes || 25),
-      todayMin: profile.focus.todayMinutes || 25,
-      tomatoes: (runtime.lastSettlement && runtime.lastSettlement.tomatoes) || Math.max(1, Math.floor((profile.focus.todayMinutes || 25) / 25)),
+      sessionMin: (runtime.lastSettlement && typeof runtime.lastSettlement.validMin === 'number')
+        ? runtime.lastSettlement.validMin
+        : (typeof profile.focus.todayMinutes === 'number' ? profile.focus.todayMinutes : 0),
+      todayMin: typeof profile.focus.todayMinutes === 'number' ? profile.focus.todayMinutes : 0,
+      tomatoes: (runtime.lastSettlement && typeof runtime.lastSettlement.tomatoes === 'number')
+        ? runtime.lastSettlement.tomatoes
+        : Math.floor((typeof profile.focus.todayMinutes === 'number' ? profile.focus.todayMinutes : 0) / 25),
       gotStamp: !!(runtime.lastSettlement && runtime.lastSettlement.gotStamp),
       tierName: tier.name,
       receiptTag: tier.receiptTag,
-      streakDays: profile.checkin.streakDays || 1,
+      streakDays: Number(profile.checkin.streakDays) || 0,
       inviteCode: myCode,
       buddy: runtime.invitedBuddy,
       dateStr: localDateStr,
@@ -754,6 +796,7 @@
     var content = '我在 ' + (profile.room.roomNo || 101) + ' 号自习室专注了 ' + (focusMin || 25) + ' 分钟，点卡片坐我旁边当同桌吧！';
     var res = await Bridge.postCommentWithSnapshot({ content: content, imageDataUrl: imgUrl, snapshotObj: snapObj });
     showToast(res.ok ? '已发送招同桌评论~' : '唤起评论区失败，请稍后重试');
+    if (res.ok) recordPhotoOrNoteAction();
   }
 
   async function clearInvitedBuddy() {
@@ -804,7 +847,8 @@
       AudioMixer.playPetPurr();
       spawnJuiceSparks(zone.x + zone.w * 0.5, zone.y + zone.h * 0.3, ['#F4A261', '#F7C6CE', '#FFE08A'], 7);
       runtime.petCheering = true; renderStageCanvas();
-      global.setTimeout(function () { runtime.petCheering = false; renderStageCanvas(); }, 1600);
+      if (runtime.petCheerTimer) global.clearTimeout(runtime.petCheerTimer);
+      runtime.petCheerTimer = global.setTimeout(function () { runtime.petCheerTimer = null; runtime.petCheering = false; renderStageCanvas(); }, 1600);
       var petId = profile.avatar.petId;
       var aff = (petId && profile.avatar.petAffinity[petId]) || { lv: 1 };
       var qList = Catalog.PET_AFFINITY_QUOTES;
@@ -840,6 +884,8 @@
       spawnJuiceSparks(zone.x + zone.w * 0.5, zone.y + zone.h * 0.4, ['#FFD166', '#F4A261', '#FFF3B0'], 8);
       showBubble('⭐ 已向 ' + zone.seatData.nickname + ' 送出一颗星光加油！');
       var tid = RoomSync.scheduleCheerBack(zone.seatData, function (reply) {
+        var idx = runtime.cheerReplyTimers.indexOf(tid);
+        if (idx >= 0) runtime.cheerReplyTimers.splice(idx, 1);
         showBubble('💬 ' + reply.nickname + '：' + reply.text);
       });
       if (tid) runtime.cheerReplyTimers.push(tid);
@@ -850,9 +896,26 @@
   // =========================================================
   // 8. 通用单弹窗打开入口、关注引导会话频控 & 生命周期守卫
   // =========================================================
-  function closeAllModals() {
+  function closeAllModals(skipReturnGuide) {
+    runtime.activeModal = '';
     var bd = $('modalBackdrop');
     if (bd) bd.classList.add('hidden');
+    if (runtime.uiMode === 'BREAK_5M') {
+      setUiMode('LOBBY');
+    }
+    if (skipReturnGuide) {
+      runtime.pendingReturnLobbyGuide = false;
+      return;
+    }
+    if (runtime.pendingReturnLobbyGuide && !runtime.returnLobbyGuideHandled) {
+      runtime.returnLobbyGuideHandled = true;
+      runtime.pendingReturnLobbyGuide = false;
+      if (!profile.checkin.lastClaimDate) {
+        openCheckinModal();
+      } else {
+        maybeShowFollowGuide();
+      }
+    }
   }
 
   function openModal() {
@@ -869,15 +932,15 @@
     if (fg) fg.classList.remove('hidden');
   }
 
-  function openDeskModal(tab) { if (tab) runtime.deskTab = tab; openModal(); panels.renderDeskModal(); }
-  function openGachaModal() { openModal(); panels.renderGachaModal(null); }
-  function openCheckinModal() { openModal(); panels.renderCheckinModal(); }
-  function openCompendiumModal(tab) { if (tab) runtime.compTab = tab; openModal(); panels.renderCompendiumModal(); }
-  function openRankModal(period) { openModal(); loadStudyLeaderboard(period || runtime.rankPeriod); }
-  function openRoomModal() { openInputModalSafe(function () { openModal(); panels.renderRoomModal(); }); }
-  function openAudioModal() { openModal(); panels.renderAudioModal(); }
-  function openFlagModal() { openModal(); panels.renderFlagModal(); }
-  function openBreakModal() { openModal(); panels.renderBreakModal(); }
+  function openDeskModal(tab) { runtime.activeModal = 'desk'; if (tab) runtime.deskTab = tab; openModal(); panels.renderDeskModal(); }
+  function openGachaModal() { runtime.activeModal = 'gacha'; openModal(); panels.renderGachaModal(null); }
+  function openCheckinModal() { runtime.activeModal = 'checkin'; openModal(); panels.renderCheckinModal(); }
+  function openCompendiumModal(tab) { runtime.activeModal = 'compendium'; if (tab) runtime.compTab = tab; openModal(); panels.renderCompendiumModal(); }
+  function openRankModal(period) { runtime.activeModal = 'rank'; openModal(); loadStudyLeaderboard(period || runtime.rankPeriod); }
+  function openRoomModal() { openInputModalSafe(function () { runtime.activeModal = 'room'; openModal(); panels.renderRoomModal(); }); }
+  function openAudioModal() { openInputModalSafe(function () { runtime.activeModal = 'audio'; openModal(); panels.renderAudioModal(); }); }
+  function openFlagModal() { runtime.activeModal = 'flag'; openModal(); panels.renderFlagModal(); }
+  function openBreakModal() { runtime.activeModal = 'break'; runtime.pendingReturnLobbyGuide = true; runtime.returnLobbyGuideHandled = false; openModal(); panels.renderBreakModal(); }
   function maybeEnableCloseRetention() {
     if (!Bridge || typeof Bridge.setCloseRetentionEnabled !== 'function') return;
     var hasPhoto = (profile.achievements.counters.notesOrPhotos || 0) >= 1;
@@ -888,13 +951,17 @@
     }
   }
 
-  function openPhotoModal(style) {
-    if (style) runtime.photoStyle = style;
+  function recordPhotoOrNoteAction() {
     profile.achievements.counters.notesOrPhotos = (profile.achievements.counters.notesOrPhotos || 0) + 1;
     Meta.evaluateAchievements(profile);
     persistProfile();
     maybeEnableCloseRetention();
     updateHudAndDots();
+  }
+
+  function openPhotoModal(style) {
+    runtime.activeModal = 'photo';
+    if (style) runtime.photoStyle = style;
     openModal();
     panels.renderPhotoModal();
   }
@@ -905,6 +972,8 @@
     if (runtime.pollTimer) { global.clearInterval(runtime.pollTimer); runtime.pollTimer = null; }
     if (runtime.holdTimer) { global.clearInterval(runtime.holdTimer); runtime.holdTimer = null; }
     if (runtime.breakTimer) { global.clearInterval(runtime.breakTimer); runtime.breakTimer = null; }
+    if (runtime.toastTimer) { global.clearTimeout(runtime.toastTimer); runtime.toastTimer = null; }
+    if (runtime.petCheerTimer) { global.clearTimeout(runtime.petCheerTimer); runtime.petCheerTimer = null; }
     for (var i = 0; i < runtime.cheerReplyTimers.length; i += 1) global.clearTimeout(runtime.cheerReplyTimers[i]);
     runtime.cheerReplyTimers = [];
     for (var j = 0; j < runtime.hapticTimers.length; j += 1) global.clearTimeout(runtime.hapticTimers[j]);
@@ -928,6 +997,9 @@
         AudioMixer.resumeWithIosFallback(function () {
           var pill = $('resumeAudioPill');
           if (pill) pill.classList.remove('hidden');
+        }, function () {
+          var pill = $('resumeAudioPill');
+          if (pill) pill.classList.add('hidden');
         });
       }
       if (stillRunning === true) {
@@ -974,6 +1046,7 @@
     buildPosterSnapshot: buildPosterSnapshot,
     handlePostBuddySnapshot: handlePostBuddySnapshot,
     openPhotoModal: openPhotoModal,
+    recordPhotoOrNoteAction: recordPhotoOrNoteAction,
     openGachaModal: openGachaModal,
     openCheckinModal: openCheckinModal,
     openInputModalSafe: openInputModalSafe,
@@ -1007,9 +1080,19 @@
     if ($('muteBtn')) {
       $('muteBtn').addEventListener('click', function () {
         profile.settings.muted = !profile.settings.muted;
-        AudioMixer.applyVolumes(profile.settings);
+        if (profile.settings.muted) {
+          AudioMixer.applyVolumes(profile.settings);
+        } else if (runtime.uiMode === 'FOCUSING' || AudioMixer.hasActiveTrack()) {
+          AudioMixer.unlockAndApply(profile.settings);
+        } else {
+          AudioMixer.unlockForSfx(profile.settings);
+        }
         persistProfile(); updateHudAndDots();
-        showToast(profile.settings.muted ? '已静音（触感震动保持开启）' : '已开启治愈音景');
+        if (profile.settings.muted) {
+          showToast(profile.settings.haptic !== false ? '已静音（触感震动保持开启）' : '已静音（震动亦已关闭）');
+        } else {
+          showToast('已开启治愈音景');
+        }
       });
     }
     if ($('resumeAudioPill')) {
@@ -1061,8 +1144,18 @@
         if (runtime.holdTimer) { global.clearInterval(runtime.holdTimer); runtime.holdTimer = null; }
         if (holdFill) holdFill.style.width = '0%';
       };
+      var moveHold = function (ev) {
+        if (!runtime.holdTimer) return;
+        var t = ev && ev.touches && ev.touches[0];
+        if (!t || typeof holdBtn.getBoundingClientRect !== 'function') return;
+        var rect = holdBtn.getBoundingClientRect();
+        if (t.clientX < rect.left || t.clientX > rect.right || t.clientY < rect.top || t.clientY > rect.bottom) {
+          cancelHold(ev);
+        }
+      };
       holdBtn.addEventListener('mousedown', startHold);
-      holdBtn.addEventListener('touchstart', startHold);
+      holdBtn.addEventListener('touchstart', startHold, { passive: false });
+      holdBtn.addEventListener('touchmove', moveHold, { passive: false });
       holdBtn.addEventListener('mouseup', cancelHold);
       holdBtn.addEventListener('mouseleave', cancelHold);
       holdBtn.addEventListener('touchend', cancelHold);
@@ -1126,10 +1219,12 @@
         profile.growth.invitedBuddy = buddy;
         runtime.invitedBuddy = buddy;
         profile.desk.weather = buddy.weather;
+        persistProfile();
       } else if (profile.growth.invitedBuddy) {
         runtime.invitedBuddy = profile.growth.invitedBuddy;
       }
     }
+    AudioMixer.applyVolumes(profile.settings);
 
     if (!profile.nickname && Catalog.BOT_NICKNAMES.length) {
       profile.nickname = Catalog.BOT_NICKNAMES[Math.floor(Math.random() * Catalog.BOT_NICKNAMES.length)];
@@ -1168,8 +1263,11 @@
     setUiMode: setUiMode,
     toggleLandscapeMode: toggleLandscapeMode,
     openInputModalSafe: openInputModalSafe,
+    closeAllModals: closeAllModals,
     handleCanvasTap: handleCanvasTap,
     openPhotoModal: openPhotoModal,
+    recordPhotoOrNoteAction: recordPhotoOrNoteAction,
+    recordPhotoOrNoteAction: recordPhotoOrNoteAction,
     buildPosterSnapshot: buildPosterSnapshot,
     maybeShowFollowGuide: maybeShowFollowGuide,
     maybeEnableCloseRetention: maybeEnableCloseRetention,

@@ -3,6 +3,7 @@
 
   var Catalog = global.StudyCatalog;
   var RoomSync = global.RoomSyncEngine;
+  var FocusEngine = global.FocusEngine;
   var Meta = global.MetaSystems;
   var AudioMixer = global.AudioMixer;
   var Renderer = global.SceneRenderer;
@@ -41,6 +42,38 @@
   }
 
   function createPanels(host) {
+    var shareBusy = false;
+
+    async function runShareRewardFlow(btnEl, onGrant) {
+      if (shareBusy) return;
+      shareBusy = true;
+      if (btnEl) btnEl.disabled = true;
+      try {
+        var fallbackTip = '';
+        if (host.Bridge && typeof host.Bridge.shareMiniToolCard === 'function') {
+          var sr = await host.Bridge.shareMiniToolCard();
+          if (!sr || !sr.ok) {
+            if (sr && (sr.reason === 'version' || sr.reason === 'unavailable')) {
+              fallbackTip = '请点右上角「···」分享给同桌，已为你送上本次福利~';
+            } else if (sr && sr.errCode === 15503) {
+              host.showToast('今日分享唤起已达上限（10 次/天），明天再来吧~');
+              return;
+            } else if (sr && sr.errCode === 15502) {
+              host.showToast('分享面板唤起失败，请确认处于全屏模式后重试');
+              return;
+            } else {
+              host.showToast((sr && sr.message) || '分享面板唤起失败，请确认处于全屏模式后重试');
+              return;
+            }
+          }
+        }
+        await onGrant(fallbackTip);
+      } finally {
+        shareBusy = false;
+        if (btnEl) btnEl.disabled = false;
+      }
+    }
+
     function setupModalFrame(title, tabs, activeKey, onSelect) {
       var titleEl = $('modalTitle');
       var tabsEl = $('modalTabs');
@@ -102,7 +135,7 @@
         nickCard.className = 'card-box';
         var nl = document.createElement('div');
         nl.style.cssText = 'font-size:12px;font-weight:700;margin-bottom:6px;color:#5B3E2B;';
-        nl.textContent = '✨ 我的学友代号（用于打卡照与评论区招搭子）';
+        nl.textContent = '我的学友代号（用于打卡照与评论区招搭子）';
         var nRow = document.createElement('div');
         nRow.style.cssText = 'display:flex;align-items:center;';
         var nInp = document.createElement('input');
@@ -165,6 +198,8 @@
                   equipItem(profile, item);
                   host.showToast('星尘兑换成功！已换上「' + item.name + '」');
                   host.persistProfile();
+                  host.updateHudAndDots();
+                  host.syncSelfHeartbeat();
                   renderDeskModal();
                   host.renderStageCanvas();
                 } else {
@@ -194,9 +229,13 @@
       snackCard.className = 'card-box';
       var petId = profile.avatar.petId;
       var aff = (petId && profile.avatar.petAffinity[petId]) || { lv: 1, exp: 0 };
+      var needExp = Math.min(5, aff.lv || 1);
+      var lvText = aff.lv >= 10
+        ? 'Lv.10 MAX · 满级挚友（继续投喂可获暖心互动）'
+        : ('Lv.' + aff.lv + '/10 (' + (aff.exp || 0) + '/' + needExp + ')');
       var sTitle = document.createElement('div');
       sTitle.style.cssText = 'font-weight:800;font-size:14px;margin-bottom:4px;';
-      sTitle.textContent = '🥫 桌宠零食罐（当前亲密度 Lv.' + aff.lv + '/10 · 免费库存 ' + (profile.snacks || 0) + ' 份）';
+      sTitle.textContent = '桌宠零食罐（' + lvText + ' · 免费库存 ' + (profile.snacks || 0) + ' 份）';
       var sDesc = document.createElement('div');
       sDesc.style.cssText = 'font-size:12px;color:#8A6B52;margin-bottom:8px;';
       sDesc.textContent = '优先消耗免费零食罐，否则消耗 80 币或 15 星尘（当前星尘：' + (profile.gacha.shards || 0) + '）';
@@ -217,13 +256,14 @@
         host.showToast(res.message);
         if (res.ok) { host.persistProfile(); host.updateHudAndDots(); renderDeskModal(); }
       });
-      sBtns.appendChild(bCoin); sBtns.appendChild(bShard);
+      sBtns.appendChild(bCoin);
+      if ((profile.snacks || 0) <= 0) sBtns.appendChild(bShard);
       snackCard.appendChild(sTitle); snackCard.appendChild(sDesc); snackCard.appendChild(sBtns);
       body.appendChild(snackCard);
 
       var tHead = document.createElement('div');
       tHead.style.cssText = 'font-weight:800;font-size:13px;margin:10px 0 6px 0;';
-      tHead.textContent = '🎨 桌面氛围桌垫（纯矢量渲染）';
+      tHead.textContent = '桌面氛围桌垫（纯矢量渲染）';
       body.appendChild(tHead);
       var tGrid = document.createElement('div');
       tGrid.className = 'grid-2';
@@ -251,7 +291,7 @@
 
       var stHead = document.createElement('div');
       stHead.style.cssText = 'font-weight:800;font-size:13px;margin:12px 0 6px 0;';
-      stHead.textContent = '💮 限定打卡出片印章（400 币或 40 星尘）';
+      stHead.textContent = '限定打卡出片印章（400 币或 40 星尘）';
       body.appendChild(stHead);
       var stGrid = document.createElement('div');
       stGrid.className = 'grid-2';
@@ -308,7 +348,7 @@
       box.className = 'card-box';
       var title = document.createElement('div');
       title.style.cssText = 'font-weight:800;font-size:14px;margin-bottom:6px;';
-      title.textContent = '🔑 博主粉丝福利暗号';
+      title.textContent = '博主粉丝福利暗号';
       var desc = document.createElement('div');
       desc.style.cssText = 'font-size:12px;color:#8A6B52;margin-bottom:10px;line-height:1.5;';
       desc.textContent = '去博主小红书主页置顶笔记找隐藏福利暗号，输入即可离线领取专注币、零食罐与限定小票角标！';
@@ -369,7 +409,7 @@
         resBox.className = 'card-box';
         var rHead = document.createElement('div');
         rHead.style.cssText = 'font-weight:800;font-size:14px;margin-bottom:8px;color:#C95B42;';
-        rHead.textContent = '✨ 开盒收获';
+        rHead.textContent = '开盒收获';
         resBox.appendChild(rHead);
         var hasSSR = false;
         for (var i = 0; i < lastResults.length; i += 1) {
@@ -389,14 +429,14 @@
         if (hasSSR) {
           var bragBtn = document.createElement('button');
           bragBtn.type = 'button'; bragBtn.className = 'btn-primary-sm'; bragBtn.style.marginTop = '10px';
-          bragBtn.textContent = '✨ 晒出欧气打卡照';
+          bragBtn.textContent = '晒出欧气打卡照';
           bragBtn.addEventListener('click', function () { host.openPhotoModal('polaroid'); });
           resBox.appendChild(bragBtn);
         }
         if (lastResults[lastResults.length - 1].allCollected) {
           var tip = document.createElement('div');
           tip.style.cssText = 'font-size:12px;color:#8A6B52;margin-top:8px;';
-          tip.textContent = '🎉 盲盒常驻物品已全部集齐！星尘可前往「桌搭 → 小卖部」兑换限定印章与桌宠零食罐~';
+          tip.textContent = '盲盒常驻物品已全部集齐！星尘可前往「桌搭 → 小卖部」兑换限定印章与桌宠零食罐~';
           resBox.appendChild(tip);
         }
         body.appendChild(resBox);
@@ -437,7 +477,7 @@
       if (st.canClaimToday) {
         var claimBtn = document.createElement('button');
         claimBtn.type = 'button'; claimBtn.className = 'btn-primary-sm'; claimBtn.style.width = '100%';
-        claimBtn.textContent = '✨ 领取今日签到奖励';
+        claimBtn.textContent = '领取今日签到奖励';
         claimBtn.addEventListener('click', async function () {
           var res = Meta.claimDailyCheckin(profile.checkin, profile, Date.now());
           if (res.ok) {
@@ -455,13 +495,14 @@
         var dblBtn = document.createElement('button');
         dblBtn.type = 'button'; dblBtn.className = 'btn-primary-sm'; dblBtn.style.width = '100%';
         dblBtn.textContent = (curRw && curRw.pureCoin)
-          ? ('📤 分享给同桌，再领 +' + curRw.coins + ' 币双倍奖励')
-          : '📤 分享给同桌，额外领 +40 专注币';
-        dblBtn.addEventListener('click', async function () {
-          if (host.Bridge) host.Bridge.shareMiniToolCard();
-          var res = Meta.claimDoubleByShare(profile.checkin, profile, Date.now());
-          host.showToast(res.message);
-          if (res.ok) { await host.persistProfile(); host.updateHudAndDots(); renderCheckinModal(); }
+          ? ('分享给同桌，再领 +' + curRw.coins + ' 币双倍奖励')
+          : '分享给同桌，额外领 +40 专注币';
+        dblBtn.addEventListener('click', function () {
+          return runShareRewardFlow(dblBtn, async function (fallbackTip) {
+            var res = Meta.claimDoubleByShare(profile.checkin, profile, Date.now());
+            host.showToast((res.ok && fallbackTip) ? (fallbackTip + ' ' + res.message) : res.message);
+            if (res.ok) { await host.persistProfile(); host.updateHudAndDots(); renderCheckinModal(); }
+          });
         });
         actions.appendChild(dblBtn);
       } else {
@@ -474,12 +515,13 @@
       if (st.canRepairStreak) {
         var repBtn = document.createElement('button');
         repBtn.type = 'button'; repBtn.className = 'btn-secondary-sm'; repBtn.style.cssText = 'width:100%;margin-top:8px;';
-        repBtn.textContent = '🩹 分享一次恢复断签（3 天内有效，每轮限 1 次）';
-        repBtn.addEventListener('click', async function () {
-          if (host.Bridge) host.Bridge.shareMiniToolCard();
-          var res = Meta.repairStreakByShare(profile.checkin, Date.now());
-          host.showToast(res.message);
-          if (res.ok) { await host.persistProfile(); host.updateHudAndDots(); renderCheckinModal(); }
+        repBtn.textContent = '分享一次恢复断签（3 天内有效，每轮限 1 次）';
+        repBtn.addEventListener('click', function () {
+          return runShareRewardFlow(repBtn, async function (fallbackTip) {
+            var res = Meta.repairStreakByShare(profile.checkin, Date.now());
+            host.showToast((res.ok && fallbackTip) ? (fallbackTip + ' ' + res.message) : res.message);
+            if (res.ok) { await host.persistProfile(); host.updateHudAndDots(); renderCheckinModal(); }
+          });
         });
         actions.appendChild(repBtn);
       }
@@ -509,7 +551,7 @@
         chestCard.className = 'card-box';
         var cHead = document.createElement('div');
         cHead.style.cssText = 'font-weight:800;font-size:13px;margin-bottom:6px;';
-        cHead.textContent = '🎁 图鉴收集宝箱（已收集 ' + profile.compendium.unlockedIds.length + ' / 36）';
+        cHead.textContent = '图鉴收集宝箱（已收集 ' + profile.compendium.unlockedIds.length + ' / 36）';
         chestCard.appendChild(cHead);
         for (var i = 0; i < ms.length; i += 1) {
           (function (m) {
@@ -539,10 +581,10 @@
 
         // 4 大分类 36 件图鉴物品展柜（含已解锁详情 / NEW 徽章 / 未解锁剪影与线索）
         var catDefs = [
-          { key: 'avatar', label: '👩 角色形象 (8)' },
-          { key: 'accessory', label: '🎀 可爱饰品 (8)' },
-          { key: 'pet', label: '🐱 治愈桌宠 (4)' },
-          { key: 'deskProp', label: '🪴 书桌摆件 (16)' }
+          { key: 'avatar', label: '角色形象 (8)' },
+          { key: 'accessory', label: '可爱饰品 (8)' },
+          { key: 'pet', label: '治愈桌宠 (4)' },
+          { key: 'deskProp', label: '书桌摆件 (16)' }
         ];
         for (var cIdx = 0; cIdx < catDefs.length; cIdx += 1) {
           var cd = catDefs[cIdx];
@@ -602,7 +644,7 @@
             var info = document.createElement('div');
             var tEl = document.createElement('div');
             tEl.style.cssText = 'font-weight:800;font-size:13px;';
-            tEl.textContent = (a.hidden && !a.reached ? '🔒 隐藏成就' : a.title);
+            tEl.textContent = (a.hidden && !a.reached ? '隐藏成就' : a.title);
             var dEl = document.createElement('div');
             dEl.style.cssText = 'font-size:11px;color:#8A6B52;margin-top:3px;';
             dEl.textContent = (a.hidden && !a.reached ? '在特殊时刻或耐心互动中触发' : (a.desc + '（' + a.current + '/' + a.target + '）'));
@@ -639,7 +681,7 @@
           var itemBox = document.createElement('div');
           itemBox.className = 'grid-2-item' + (!has ? ' locked' : '');
           var nm = document.createElement('div'); nm.style.fontWeight = '700';
-          nm.textContent = has ? ('🧋 ' + dr.name) : (dr.isHidden ? '🌙 深夜隐藏款' : '🧋 未解锁特调');
+          nm.textContent = has ? dr.name : (dr.isHidden ? '深夜隐藏款' : '未解锁特调');
           var nt = document.createElement('div'); nt.style.cssText = 'font-size:11px;color:#8A6B52;margin-top:4px;';
           nt.textContent = has ? dr.note : '专注满 25 分钟课间摇杯解锁';
           itemBox.appendChild(nm); itemBox.appendChild(nt);
@@ -649,7 +691,7 @@
       }
     }
 
-    function renderStudyLeaderboard(res) {
+    function renderStudyLeaderboard(res, isLoading) {
       var profile = host.getProfile();
       var runtime = host.getRuntime();
       var body = setupModalFrame({ icon: 'wc-trophy', text: '学霸时长榜' }, [
@@ -673,6 +715,14 @@
       tierCard.appendChild(t1); tierCard.appendChild(t2);
       body.appendChild(tierCard);
 
+      if (isLoading) {
+        var loadingBox = document.createElement('div');
+        loadingBox.className = 'card-box';
+        loadingBox.textContent = '正在加载实时学霸榜...';
+        body.appendChild(loadingBox);
+        return;
+      }
+
       var listBox = document.createElement('div');
       listBox.className = 'card-box';
       if (!res || !res.ok) {
@@ -680,6 +730,17 @@
         body.appendChild(listBox);
         return;
       }
+
+      var myRankCard = document.createElement('div');
+      myRankCard.className = 'card-box';
+      var mr = res.myRank;
+      var myScore = (mr && typeof mr.score === 'number') ? mr.score : (profile.focus.todayRankMinutesBj || 0);
+      if (mr && mr.status === 'EXACT' && mr.rank) {
+        myRankCard.textContent = '我的排名：第 ' + mr.rank + ' 名 · ' + myScore + ' 分钟';
+      } else {
+        myRankCard.textContent = '我的当日有效专注：' + myScore + ' 分钟 · 生涯已超越约 ' + tier.localBeatPercent + '% 同桌';
+      }
+      body.appendChild(myRankCard);
       var list = res.list || [];
       if (!list.length) {
         listBox.textContent = '今日学霸榜虚位以待，完成一次专注马上登顶！';
@@ -713,10 +774,14 @@
           var ds = document.createElement('div'); ds.style.cssText = 'font-size:11px;color:#8A6B52;margin-top:4px;';
           ds.textContent = '房号 ' + b.prefix + '01~' + b.prefix + '08';
           btn.appendChild(nm); btn.appendChild(ds);
-          btn.addEventListener('click', function () {
+          btn.addEventListener('click', async function () {
             host.closeAllModals();
-            host.allocateAndEnterRoom(b.board);
-            host.showToast('已切换至 ' + b.name);
+            var r = await host.allocateAndEnterRoom(b.board);
+            if (r && r.mode === 'overflow_ai') {
+              host.showToast('当前楼层较满，已为你安排安静自习间 ' + r.roomNo + ' 房~');
+            } else if (r && r.roomNo) {
+              host.showToast('已切换至 ' + b.name + '（' + r.roomNo + ' 房）');
+            }
           });
           bGrid.appendChild(btn);
         }(Catalog.BUILDINGS[i]));
@@ -726,12 +791,12 @@
       var joinCard = document.createElement('div');
       joinCard.className = 'card-box'; joinCard.style.marginTop = '10px';
       var jTitle = document.createElement('div'); jTitle.style.cssText = 'font-weight:800;font-size:13px;margin-bottom:6px;';
-      jTitle.textContent = '🚪 输入 3 位房号（101~408 / 501~599）或 6 位同桌码';
+      jTitle.textContent = '输入 3 位房号（101~408 / 501~599）或 6 位同桌码';
       var input = document.createElement('input');
       input.type = 'text'; input.className = 'text-input'; input.placeholder = '例如 205 或 6 位同桌码'; input.style.marginBottom = '8px';
       var goBtn = document.createElement('button');
       goBtn.type = 'button'; goBtn.className = 'btn-primary-sm'; goBtn.textContent = '立即入座';
-      goBtn.addEventListener('click', function () {
+      goBtn.addEventListener('click', async function () {
         var resolved = RoomSync.resolveRoomOrInviteInput(input.value);
         if (!resolved) {
           host.showToast('房号或 6 位同桌码格式不正确，请检查后再试~');
@@ -741,9 +806,15 @@
         if (resolved.type === 'room') {
           if (resolved.room.mode === 'overflow_ai') {
             host.enterOverflowAiRoom(resolved.room.roomNo);
+            host.persistProfile();
             host.showToast('已进入云端静音自习间 ' + resolved.room.roomNo + ' 房');
           } else {
-            host.allocateAndEnterRoom(resolved.room.board, resolved.room.subRoom);
+            var rRoom = await host.allocateAndEnterRoom(resolved.room.board, resolved.room.subRoom);
+            if (rRoom && rRoom.mode === 'overflow_ai') {
+              host.showToast('当前楼层较满，已为你安排安静自习间 ' + rRoom.roomNo + ' 房~');
+            } else if (rRoom && rRoom.roomNo && !rRoom.requestedFull) {
+              host.showToast('已进入云端自习间 ' + rRoom.roomNo + ' 房');
+            }
           }
         } else {
           var buddy = resolved.buddy;
@@ -751,8 +822,12 @@
           runtime.invitedBuddy = buddy;
           profile.desk.weather = buddy.weather;
           host.persistProfile();
-          host.allocateAndEnterRoom(buddy.board, buddy.subRoom);
-          host.showToast('已锁定好友专属同桌位（' + buddy.roomNo + '房）！');
+          var rBuddy = await host.allocateAndEnterRoom(buddy.board, buddy.subRoom);
+          if (rBuddy && rBuddy.mode === 'overflow_ai') {
+            host.showToast('已锁定好友专属同桌位（当前楼层较满，已安排至 ' + rBuddy.roomNo + ' 房）！');
+          } else {
+            host.showToast('已锁定好友专属同桌位（' + ((rBuddy && rBuddy.roomNo) || buddy.roomNo) + '房）！');
+          }
         }
       });
       joinCard.appendChild(jTitle); joinCard.appendChild(input); joinCard.appendChild(goBtn);
@@ -771,7 +846,7 @@
       var codeCard = document.createElement('div');
       codeCard.className = 'card-box';
       var c1 = document.createElement('div'); c1.style.cssText = 'font-size:12px;color:#8A6B52;margin-bottom:4px;';
-      c1.textContent = '🎟️ 我的专属 6 位同桌码（长按下方选中复制发给研友/闺蜜）：';
+      c1.textContent = '我的专属 6 位同桌码（长按下方选中复制发给研友/闺蜜）：';
       var c2 = document.createElement('div'); c2.className = 'selectable-text';
       c2.style.cssText = 'font-size:24px;font-weight:800;letter-spacing:4px;color:#C95B42;text-align:center;padding:8px;background:#FFF5EE;border-radius:10px;';
       c2.textContent = myCode;
@@ -811,16 +886,16 @@
         });
         return b;
       };
-      typeRow.appendChild(mkBtn('lofi', '🎹 Lo-Fi 暖调电钢'));
-      typeRow.appendChild(mkBtn('musicbox', '🎼 雨夜八音盒'));
+      typeRow.appendChild(mkBtn('lofi', 'Lo-Fi 暖调电钢'));
+      typeRow.appendChild(mkBtn('musicbox', '雨夜八音盒'));
       body.appendChild(typeRow);
 
       var tracks = [
-        { key: 'music', label: '🎵 轻音乐' },
-        { key: 'rain', label: '🌧️ 窗外细雨' },
-        { key: 'page', label: '📖 翻书写字' },
-        { key: 'fire', label: '🔥 温暖壁炉' },
-        { key: 'clock', label: '🕰️ 轻柔钟表' }
+        { key: 'music', label: '轻音乐' },
+        { key: 'rain', label: '窗外细雨' },
+        { key: 'page', label: '翻书写字' },
+        { key: 'fire', label: '温暖壁炉' },
+        { key: 'clock', label: '轻柔钟表' }
       ];
       for (var i = 0; i < tracks.length; i += 1) {
         (function (tr) {
@@ -844,7 +919,7 @@
 
       var hapticBtn = document.createElement('button');
       hapticBtn.type = 'button'; hapticBtn.className = 'btn-secondary-sm'; hapticBtn.style.width = '100%';
-      hapticBtn.textContent = profile.settings.haptic ? '📳 触感震动：开启' : '📴 触感震动：关闭';
+      hapticBtn.textContent = profile.settings.haptic ? '触感震动：开启' : '触感震动：关闭';
       hapticBtn.addEventListener('click', function () {
         profile.settings.haptic = !profile.settings.haptic;
         AudioMixer.applyVolumes(profile.settings);
@@ -897,12 +972,14 @@
         if (!host.Bridge) return host.showToast('请在小红书 App 内保存到相册');
         var r = await host.Bridge.saveImageToAlbum(runtime.lastPhotoDataUrl);
         host.showToast(r.ok ? '已保存学习打卡照到相册~' : '保存失败，请检查相册权限');
+        if (r.ok && typeof host.recordPhotoOrNoteAction === 'function') host.recordPhotoOrNoteAction();
       }));
 
       row.appendChild(mkAct('share', '分享给同桌', '', async function () {
         if (!host.Bridge) return host.showToast('请在小红书 App 内分享');
         var r = await host.Bridge.shareMiniToolCard();
         host.showToast(r.message);
+        if (r.ok && typeof host.recordPhotoOrNoteAction === 'function') host.recordPhotoOrNoteAction();
       }));
 
       row.appendChild(mkAct('note', '一键发笔记', 'highlight', async function () {
@@ -915,7 +992,11 @@
         });
         var r = await host.Bridge.postResultNote({ title: note.title, content: note.content, imageDataUrl: runtime.lastPhotoDataUrl });
         host.showToast(r.message);
-        if (r.ok) { profile.growth.notesPostedCount = (profile.growth.notesPostedCount || 0) + 1; host.persistProfile(); }
+        if (r.ok) {
+          profile.growth.notesPostedCount = (profile.growth.notesPostedCount || 0) + 1;
+          if (typeof host.recordPhotoOrNoteAction === 'function') host.recordPhotoOrNoteAction();
+          else host.persistProfile();
+        }
       }));
 
       if (runtime.canUseComment) {
@@ -956,8 +1037,21 @@
       if (runtime.uiMode === 'BREAK_5M') {
         var cdLine = document.createElement('div');
         cdLine.id = 'breakCountdownText';
-        cdLine.style.cssText = 'font-size:12px;color:#5E8E5C;font-weight:700;margin-top:6px;';
-        setIconText(cdLine, 'wc-tea', '课间休息倒计时：' + Math.ceil((runtime.breakRemainSec || 300) / 60) + ' 分钟（可随时跳过）');
+        cdLine.style.cssText = 'font-size:12px;color:#5E8E5C;font-weight:700;margin-top:6px;display:flex;align-items:center;';
+        var cdIcon = document.createElement('span');
+        cdIcon.className = 'wc-icon wc-icon-sm wc-tea';
+        cdIcon.style.marginRight = '5px';
+        var cdLabel = document.createElement('span');
+        cdLabel.textContent = '课间休息倒计时：';
+        var cdVal = document.createElement('span');
+        cdVal.id = 'breakCountdownVal';
+        cdVal.textContent = FocusEngine.formatDurationMMSS((runtime.breakRemainSec || 300) * 1000);
+        var cdSuffix = document.createElement('span');
+        cdSuffix.textContent = '（可随时跳过）';
+        cdLine.appendChild(cdIcon);
+        cdLine.appendChild(cdLabel);
+        cdLine.appendChild(cdVal);
+        cdLine.appendChild(cdSuffix);
         summary.appendChild(cdLine);
       }
       body.appendChild(summary);
@@ -969,15 +1063,23 @@
           var shakeBtn = document.createElement('button');
           shakeBtn.type = 'button'; shakeBtn.className = 'btn-primary-sm'; shakeBtn.style.width = '100%';
           setIconText(shakeBtn, 'wc-tea', '免费摇一杯课间特调');
+          var shakingDrink = false;
           shakeBtn.addEventListener('click', async function () {
-            AudioMixer.playShakeDrink();
-            AudioMixer.triggerHaptic('medium');
-            runtime.lastBreakDrink = Meta.shakeBreakDrink(profile.compendium.unlockedDrinks, Date.now());
-            profile.achievements.counters.drinksBrewed = (profile.achievements.counters.drinksBrewed || 0) + 1;
-            Meta.evaluateAchievements(profile);
-            await host.persistProfile();
-            host.updateHudAndDots();
-            renderBreakModal();
+            if (shakingDrink || runtime.lastBreakDrink) return;
+            shakingDrink = true;
+            shakeBtn.disabled = true;
+            try {
+              AudioMixer.playShakeDrink();
+              AudioMixer.triggerHaptic('medium');
+              runtime.lastBreakDrink = Meta.shakeBreakDrink(profile.compendium.unlockedDrinks, Date.now());
+              profile.achievements.counters.drinksBrewed = (profile.achievements.counters.drinksBrewed || 0) + 1;
+              Meta.evaluateAchievements(profile);
+              await host.persistProfile();
+              host.updateHudAndDots();
+              renderBreakModal();
+            } finally {
+              shakingDrink = false;
+            }
           });
           drinkBox.appendChild(shakeBtn);
         } else {
@@ -1001,19 +1103,13 @@
         return b;
       };
       btns.appendChild(mkB('wc-camera', '拍打卡照/小票', true, function () { host.openPhotoModal('polaroid'); }));
-      btns.appendChild(mkB('wc-tomato', '开始下一颗番茄', false, function () { host.closeAllModals(); host.startFocusSessionFlow('pomodoro', 25); }));
+      btns.appendChild(mkB('wc-tomato', '开始下一颗番茄', false, function () { host.closeAllModals(true); host.startFocusSessionFlow('pomodoro', 25); }));
       if (runtime.canUseComment) {
         btns.appendChild(mkB('wc-star', '评论区招搭子', false, function () { host.handlePostBuddySnapshot(st.validMin, '来坐我旁边一起专注吧！'); }));
       }
       btns.appendChild(mkB('wc-gift', '去开盲盒', false, function () { host.openGachaModal(); }));
       var homeBtn = mkB('wc-home', '回到大厅', false, function () {
         host.closeAllModals();
-        host.setUiMode('LOBBY');
-        if (!profile.checkin.lastClaimDate) {
-          host.openCheckinModal();
-        } else {
-          host.maybeShowFollowGuide();
-        }
       });
       if (runtime.canUseComment) {
         homeBtn.style.width = 'calc(100% - 8px)';
@@ -1078,7 +1174,7 @@
         var n = notes[i];
         var card = document.createElement('div');
         card.className = 'sticky-card' + (n.isMine ? ' mine' : '');
-        card.textContent = (n.isMine ? '⭐ 我的 Flag：' : '📌 ') + n.text;
+        card.textContent = (n.isMine ? '我的 Flag：' : '') + n.text;
         body.appendChild(card);
       }
     }
