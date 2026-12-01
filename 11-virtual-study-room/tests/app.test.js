@@ -187,6 +187,11 @@ async function runGroup3() {
     assert.equal(s3.gotStamp, true);
     assert.equal(s3.rankScore, 360);
     assert.equal(s3.nextFocusProfile.todayCoinsEarned, 750);
+
+    // 自由正计时使用 floor，番茄倒计时默认使用 ceil
+    assert.equal(FocusEngine.formatDurationMMSS(299100, 'floor'), '04:59');
+    assert.equal(FocusEngine.formatDurationMMSS(300000, 'floor'), '05:00');
+    assert.equal(FocusEngine.formatDurationMMSS(100), '00:01');
   });
 }
 
@@ -356,6 +361,19 @@ async function runGroup6() {
     const snap = RoomSync.buildBuddyCommentSnapshot(prof, 45, '一起上岸见', '阿圆要上岸');
     assert.ok(JSON.stringify(snap).length < 420);
     assert.equal(RoomSync.parseLaunchBuddySnapshot(snap).petId, 'PT02');
+
+    // 501~599 静音房快照路由安全兜底（禁止 subRoom=41 越界）
+    const p503 = RoomSync.parseLaunchBuddySnapshot({ v: 1, roomNo: 503 });
+    assert.ok(p503.board >= 1 && p503.board <= 4);
+    assert.ok(p503.subRoom >= 0 && p503.subRoom <= 7);
+    const p542 = RoomSync.parseLaunchBuddySnapshot({ v: 1, roomNo: 542 });
+    assert.ok(p542.board >= 1 && p542.board <= 4);
+    assert.ok(p542.subRoom >= 0 && p542.subRoom <= 7);
+    assert.notEqual(p542.subRoom, 41);
+
+    const overflowProf = Catalog.migrateProfile({ room: { mode: 'overflow_ai', roomNo: 542, board: 0, lastPublicBoard: 3, subRoom: 41 } });
+    const overflowSnap = RoomSync.buildBuddyCommentSnapshot(overflowProf, 25, '静音房招搭子');
+    assert.equal(overflowSnap.roomNo, 302);
   });
 }
 
@@ -544,10 +562,13 @@ async function runGroup7And8() {
     app.handleCanvasTap(420 - ly, lx);
     assert.equal(app.getProfile().desk.lampOn, !lampBefore, 'Landscape rotated tap must hit lamp accurately');
 
-    // 首次打卡出片后触发 setCloseRetentionEnabled(true)
+    // 仅打开打卡预览弹窗不触发挽留，真实出片动作（保存/分享/发笔记/评论）后才触发 setCloseRetentionEnabled(true)
     app.openPhotoModal('polaroid');
     await new Promise((r) => setTimeout(r, 15));
-    assert.equal(closeRetentionCalls[closeRetentionCalls.length - 1], true, 'First photo must enable close retention');
+    assert.equal(closeRetentionCalls.length, 0, 'Opening photo modal alone must not enable close retention');
+    app.recordPhotoOrNoteAction();
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(closeRetentionCalls[closeRetentionCalls.length - 1], true, 'First photo action must enable close retention');
 
     // 深夜守夜人跨 04:00（03:45 开学 -> 04:10 结算）必须触发 nightSessions++
     const start0345 = new Date(2026, 5, 1, 3, 45, 0).getTime();
@@ -603,7 +624,700 @@ async function runGroup7And8() {
     await new Promise((r) => setTimeout(r, 15));
     assert.equal(keepScreenCalls[keepScreenCalls.length - 1], false);
     assert.equal(activeIntervals.size, 0);
+    assert.equal(app.getRuntime().toastTimer, null);
+    assert.equal(app.getRuntime().petCheerTimer, null);
     app.clearAllTimers();
+  });
+
+  await test('签到双倍与补签分享门禁：15502/15503 不发奖、低版本降级发奖、正常发奖且防连点并发', async () => {
+    const createCheckinVm = async ({ buildVersion = 9550001, shareImpl }) => {
+      const elements = {};
+      const makeEl = (id) => {
+        const classes = new Set();
+        const attrs = {};
+        const listeners = {};
+        let textVal = '';
+        const el = {
+          id,
+          style: { setProperty: () => {} },
+          value: '',
+          disabled: false,
+          children: [],
+          clientWidth: 390,
+          clientHeight: 420,
+          width: 390,
+          height: 420,
+          parentNode: null,
+          _listeners: listeners,
+          classList: {
+            add: (...c) => c.forEach((x) => classes.add(x)),
+            remove: (...c) => c.forEach((x) => classes.delete(x)),
+            toggle: (c, force) => { if (force === undefined) { if (classes.has(c)) classes.delete(c); else classes.add(c); } else if (force) classes.add(c); else classes.delete(c); },
+            contains: (c) => classes.has(c)
+          },
+          setAttribute: (k, v) => { attrs[k] = String(v); },
+          getAttribute: (k) => attrs[k] || null,
+          addEventListener: (ev, fn) => { listeners[ev] = listeners[ev] || []; listeners[ev].push(fn); },
+          appendChild: (ch) => { ch.parentNode = el; el.children.push(ch); return ch; },
+          removeChild: () => {},
+          querySelectorAll: () => [],
+          getBoundingClientRect: () => ({ left: 0, top: 0, width: 390, height: 420 }),
+          getContext: () => ({
+            save: () => {}, restore: () => {}, scale: () => {}, fillRect: () => {}, strokeRect: () => {},
+            beginPath: () => {}, closePath: () => {}, moveTo: () => {}, lineTo: () => {}, arc: () => {},
+            arcTo: () => {}, ellipse: () => {}, quadraticCurveTo: () => {}, fill: () => {}, stroke: () => {},
+            clip: () => {}, translate: () => {}, rotate: () => {}, setLineDash: () => {}, fillText: () => {},
+            drawImage: () => {}, measureText: (t) => ({ width: String(t).length * 14 }),
+            createLinearGradient: () => ({ addColorStop: () => {} }),
+            createRadialGradient: () => ({ addColorStop: () => {} })
+          }),
+          toDataURL: () => 'data:image/jpeg;base64,MOCK'
+        };
+        Object.defineProperty(el, 'textContent', {
+          get: () => textVal,
+          set: (v) => {
+            textVal = String(v === undefined || v === null ? '' : v);
+            if (textVal === '') el.children.length = 0;
+          }
+        });
+        if (id) elements[id] = el;
+        return el;
+      };
+
+      const doc = {
+        readyState: 'complete',
+        hidden: false,
+        documentElement: makeEl('html'),
+        getElementById: (id) => elements[id] || makeEl(id),
+        querySelectorAll: () => [],
+        createElement: () => makeEl(''),
+        createElementNS: () => makeEl(''),
+        createTextNode: (t) => ({ nodeType: 3, textContent: String(t) }),
+        addEventListener: () => {}
+      };
+
+      const xhsMock = {
+        launchOptions: { miniToolEnv: { buildVersion } },
+        miniTool: {
+          getWindowInfo: async () => ({ safeArea: { top: 44 }, windowWidth: 390, menuButtons: { capsule: { left: 290, width: 88, height: 32, bottom: 80 } } }),
+          getStorage: async () => ({ data: '' }),
+          setStorage: async () => ({ errMsg: 'setStorage:ok' }),
+          setKeepScreenOn: async () => {},
+          setCloseRetentionEnabled: async () => {},
+          vibrateShort: async () => {},
+          submitScore: async (p) => ({ score: p.score }),
+          getRankList: async () => ({ data: [] }),
+          getMyRank: async () => ({ status: 'RANKED', rank: 1, score: 25 }),
+          interactionOpenApi: async () => ({ routed: true }),
+          share: shareImpl,
+          postNote: async () => {},
+          writeTempFile: async () => ({ filePath: '/tmp/mock.jpg' }),
+          saveImageToPhotosAlbum: async () => {}
+        }
+      };
+
+      const activeIntervals = new Set();
+      const sandbox = {
+        window: null, document: doc, xhs: xhsMock,
+        innerWidth: 390, innerHeight: 844, devicePixelRatio: 2,
+        console: { ...console, warn: () => {} },
+        Math, Date, JSON, Number, String, Array, Object, Promise, RegExp, Error,
+        parseInt, parseFloat, isNaN, isFinite,
+        setTimeout: (fn) => setTimeout(fn, 10),
+        clearTimeout: (id) => clearTimeout(id),
+        setInterval: (fn) => { const id = setInterval(fn, 60000); activeIntervals.add(id); return id; },
+        clearInterval: (id) => { activeIntervals.delete(id); clearInterval(id); },
+        addEventListener: () => {}
+      };
+      sandbox.window = sandbox;
+      sandbox.globalThis = sandbox;
+      const ctx = vm.createContext(sandbox);
+
+      ['xhs-bridge.js', 'ui-icons.js', 'catalog.js', 'room-sync-engine.js', 'focus-engine.js', 'meta-systems.js', 'audio-mixer.js', 'scene-renderer.js', 'ui-panels.js', 'app.js']
+        .forEach((f) => vm.runInContext(fs.readFileSync(path.join(assetsDir, f), 'utf8'), ctx, { filename: f }));
+
+      await new Promise((r) => setTimeout(r, 25));
+      const app = sandbox.StudyRoomApp;
+
+      const findBtn = (substr) => {
+        const body = doc.getElementById('modalBody');
+        const walk = (node) => {
+          if (node.textContent && node.textContent.includes(substr) && node._listeners && node._listeners.click) return node;
+          for (const ch of (node.children || [])) {
+            const hit = walk(ch);
+            if (hit) return hit;
+          }
+          return null;
+        };
+        return walk(body);
+      };
+
+      return { app, doc, findBtn };
+    };
+
+    const todayKey = Meta.getLocalDateKey(Date.now());
+    const setupCheckinState = (app, doc) => {
+      const p = app.getProfile();
+      Meta.claimDailyCheckin(p.checkin, p, Date.now());
+      p.checkin.brokenStreakPrev = 3;
+      p.checkin.brokenDate = todayKey;
+      p.checkin.brokenDays = 2;
+      p.checkin.repairedInRound = false;
+      doc.getElementById('navCheckinBtn')._listeners.click[0]();
+      return p;
+    };
+
+    // 1) errCode: 15502 -> 不发奖、不补签
+    {
+      let shareCalls = 0;
+      const { app, doc, findBtn } = await createCheckinVm({
+        shareImpl: async () => { shareCalls += 1; throw { errCode: 15502, errMsg: 'not fullscreen' }; }
+      });
+      const p = setupCheckinState(app, doc);
+      const coinsBefore = p.coins;
+      const streakBefore = p.checkin.streakDays;
+
+      await findBtn('分享给同桌')._listeners.click[0]();
+      assert.equal(shareCalls, 1);
+      assert.equal(p.coins, coinsBefore);
+      assert.equal(p.checkin.lastDoubleDate, '');
+      assert.ok(doc.getElementById('toastEl').textContent.includes('全屏'));
+
+      await findBtn('恢复断签')._listeners.click[0]();
+      assert.equal(shareCalls, 2);
+      assert.equal(p.checkin.streakDays, streakBefore);
+      assert.equal(p.checkin.repairedInRound, false);
+      app.clearAllTimers();
+    }
+
+    // 2) errCode: 15503 -> 不发奖、不补签，提示每日上限
+    {
+      let shareCalls = 0;
+      const { app, doc, findBtn } = await createCheckinVm({
+        shareImpl: async () => { shareCalls += 1; throw { errCode: 15503, errMsg: 'limit exceeded' }; }
+      });
+      const p = setupCheckinState(app, doc);
+      const coinsBefore = p.coins;
+      const streakBefore = p.checkin.streakDays;
+
+      await findBtn('分享给同桌')._listeners.click[0]();
+      assert.equal(shareCalls, 1);
+      assert.equal(p.coins, coinsBefore);
+      assert.equal(p.checkin.lastDoubleDate, '');
+      assert.ok(doc.getElementById('toastEl').textContent.includes('上限'));
+
+      await findBtn('恢复断签')._listeners.click[0]();
+      assert.equal(shareCalls, 2);
+      assert.equal(p.checkin.streakDays, streakBefore);
+      assert.equal(p.checkin.repairedInRound, false);
+      app.clearAllTimers();
+    }
+
+    // 3) 低版本 buildVersion: 9520001 -> 宽容降级发奖与补签；业务失败时不拼接福利文案
+    {
+      let shareCalls = 0;
+      const { app, doc, findBtn } = await createCheckinVm({
+        buildVersion: 9520001,
+        shareImpl: async () => { shareCalls += 1; }
+      });
+      const p = setupCheckinState(app, doc);
+      const coinsBefore = p.coins;
+
+      await findBtn('分享给同桌')._listeners.click[0]();
+      assert.equal(shareCalls, 0);
+      assert.ok(p.coins > coinsBefore);
+      assert.equal(p.checkin.lastDoubleDate, todayKey);
+      assert.ok(doc.getElementById('toastEl').textContent.includes('右上角'));
+
+      await findBtn('恢复断签')._listeners.click[0]();
+      assert.equal(shareCalls, 0);
+      assert.equal(p.checkin.streakDays, 4);
+      assert.equal(p.checkin.repairedInRound, true);
+      app.clearAllTimers();
+    }
+
+    // 4) 正常 resolve + 连续点击两次防重入/防并发调用 share
+    {
+      let shareCalls = 0;
+      let resolveShare = null;
+      const { app, doc, findBtn } = await createCheckinVm({
+        shareImpl: () => new Promise((resolve) => {
+          shareCalls += 1;
+          resolveShare = resolve;
+        })
+      });
+      const p = setupCheckinState(app, doc);
+      const coinsBefore = p.coins;
+
+      const dblBtn = findBtn('分享给同桌');
+      const click1 = dblBtn._listeners.click[0]();
+      const click2 = dblBtn._listeners.click[0]();
+      await new Promise((r) => setTimeout(r, 15));
+      assert.equal(shareCalls, 1, 'Rapid double-click must only invoke share once');
+      assert.equal(dblBtn.disabled, true);
+      resolveShare();
+      await Promise.all([click1, click2]);
+      assert.equal(p.coins, coinsBefore + 50);
+      assert.equal(p.checkin.lastDoubleDate, todayKey);
+
+      const repBtn = findBtn('恢复断签');
+      const rClick1 = repBtn._listeners.click[0]();
+      const rClick2 = repBtn._listeners.click[0]();
+      await new Promise((r) => setTimeout(r, 15));
+      assert.equal(shareCalls, 2, 'Rapid double-click on repair must only invoke share once');
+      assert.equal(repBtn.disabled, true);
+      resolveShare();
+      await Promise.all([rClick1, rClick2]);
+      assert.equal(p.checkin.streakDays, 4);
+      assert.equal(p.checkin.repairedInRound, true);
+      app.clearAllTimers();
+    }
+  });
+
+  await test('冷启动静音/震动存档同步、大厅取消静音不放BGM与 AudioContext 恢复排程', async () => {
+    const elements = {};
+    const makeEl = (id) => {
+      const classes = new Set();
+      const attrs = {};
+      const listeners = {};
+      const el = {
+        id, style: { setProperty: () => {} }, textContent: '', value: '',
+        clientWidth: 390, clientHeight: 420, width: 390, height: 420,
+        parentNode: null, _listeners: listeners,
+        classList: {
+          add: (...c) => c.forEach((x) => classes.add(x)),
+          remove: (...c) => c.forEach((x) => classes.delete(x)),
+          toggle: (c, force) => { if (force === undefined) { if (classes.has(c)) classes.delete(c); else classes.add(c); } else if (force) classes.add(c); else classes.delete(c); },
+          contains: (c) => classes.has(c)
+        },
+        setAttribute: (k, v) => { attrs[k] = String(v); },
+        getAttribute: (k) => attrs[k] || null,
+        addEventListener: (ev, fn) => { listeners[ev] = listeners[ev] || []; listeners[ev].push(fn); },
+        appendChild: (ch) => { ch.parentNode = el; return ch; },
+        removeChild: () => {}, querySelectorAll: () => [],
+        getBoundingClientRect: () => ({ left: 0, top: 0, width: 390, height: 420 }),
+        getContext: () => ({
+          save: () => {}, restore: () => {}, scale: () => {}, fillRect: () => {}, strokeRect: () => {},
+          beginPath: () => {}, closePath: () => {}, moveTo: () => {}, lineTo: () => {}, arc: () => {},
+          arcTo: () => {}, ellipse: () => {}, quadraticCurveTo: () => {}, fill: () => {}, stroke: () => {},
+          clip: () => {}, translate: () => {}, rotate: () => {}, setLineDash: () => {}, fillText: () => {},
+          drawImage: () => {}, measureText: (t) => ({ width: String(t).length * 14 }),
+          createLinearGradient: () => ({ addColorStop: () => {} }),
+          createRadialGradient: () => ({ addColorStop: () => {} })
+        }),
+        toDataURL: () => 'data:image/jpeg;base64,MOCK'
+      };
+      if (id) elements[id] = el;
+      return el;
+    };
+
+    const doc = {
+      readyState: 'complete', hidden: false,
+      documentElement: makeEl('html'),
+      getElementById: (id) => elements[id] || makeEl(id),
+      querySelectorAll: () => [], createElement: () => makeEl(''), createElementNS: () => makeEl(''),
+      createTextNode: (t) => ({ nodeType: 3, textContent: String(t) }),
+      addEventListener: () => {}
+    };
+
+    let vibrateCalls = 0;
+    const savedProfile = JSON.stringify({ settings: { muted: true, haptic: false } });
+    const xhsMock = {
+      launchOptions: { miniToolEnv: { buildVersion: 9550001 } },
+      miniTool: {
+        getWindowInfo: async () => ({ safeArea: { top: 44 }, windowWidth: 390, menuButtons: { capsule: { left: 290, width: 88, height: 32, bottom: 80 } } }),
+        getStorage: async () => ({ data: savedProfile }),
+        setStorage: async () => ({ errMsg: 'setStorage:ok' }),
+        setKeepScreenOn: async () => {}, setCloseRetentionEnabled: async () => {},
+        vibrateShort: async () => { vibrateCalls += 1; },
+        submitScore: async (p) => ({ score: p.score }),
+        getRankList: async () => ({ data: [] }),
+        getMyRank: async () => ({ status: 'RANKED', rank: 1, score: 25 }),
+        interactionOpenApi: async () => ({ routed: true }),
+        share: async () => {}, postNote: async () => {},
+        writeTempFile: async () => ({ filePath: '/tmp/mock.jpg' }),
+        saveImageToPhotosAlbum: async () => {}
+      }
+    };
+
+    const sandbox = {
+      window: null, document: doc, xhs: xhsMock,
+      innerWidth: 390, innerHeight: 844, devicePixelRatio: 2,
+      console, Math, Date, JSON, Number, String, Array, Object, Promise, RegExp, Error,
+      parseInt, parseFloat, isNaN, isFinite,
+      setTimeout: (fn) => setTimeout(fn, 10), clearTimeout: (id) => clearTimeout(id),
+      setInterval: () => 1, clearInterval: () => {}, addEventListener: () => {}
+    };
+    sandbox.window = sandbox; sandbox.globalThis = sandbox;
+    const ctx = vm.createContext(sandbox);
+
+    ['xhs-bridge.js', 'ui-icons.js', 'catalog.js', 'room-sync-engine.js', 'focus-engine.js', 'meta-systems.js', 'audio-mixer.js', 'scene-renderer.js', 'ui-panels.js', 'app.js']
+      .forEach((f) => vm.runInContext(fs.readFileSync(path.join(assetsDir, f), 'utf8'), ctx, { filename: f }));
+
+    await new Promise((r) => setTimeout(r, 25));
+
+    const mixer = sandbox.AudioMixer;
+    assert.equal(mixer.getState().muted, true);
+    assert.equal(mixer.getState().haptic, false);
+    mixer.triggerHaptic('light');
+    assert.equal(vibrateCalls, 0, 'vibrateShort must not fire when haptic is false');
+
+    // 大厅态取消静音 -> 不触发 bgmDesired（仅解锁音效）
+    const muteBtn = doc.getElementById('muteBtn');
+    muteBtn._listeners.click[0]();
+    assert.equal(mixer.getState().muted, false);
+    assert.equal(mixer.hasActiveTrack(), false, 'Unmuting in LOBBY must not enable bgmDesired');
+    assert.ok(doc.getElementById('toastEl').textContent.includes('已开启'));
+    muteBtn._listeners.click[0]();
+    assert.equal(mixer.getState().muted, true);
+    assert.ok(doc.getElementById('toastEl').textContent.includes('震动亦已关闭'));
+    sandbox.StudyRoomApp.clearAllTimers();
+  });
+
+  await test('横屏专注态：410×390 画布 hitZones 零重叠且 #landscapeBtn 保留 wc-landscape 图标', () => {
+    const mockCtx = {
+      save: () => {}, restore: () => {}, scale: () => {}, fillRect: () => {}, strokeRect: () => {},
+      beginPath: () => {}, closePath: () => {}, moveTo: () => {}, lineTo: () => {}, arc: () => {},
+      arcTo: () => {}, ellipse: () => {}, quadraticCurveTo: () => {}, fill: () => {}, stroke: () => {},
+      clip: () => {}, translate: () => {}, rotate: () => {}, setLineDash: () => {}, fillText: () => {},
+      drawImage: () => {}, measureText: (t) => ({ width: String(t).length * 14 }),
+      createLinearGradient: () => ({ addColorStop: () => {} }),
+      createRadialGradient: () => ({ addColorStop: () => {} })
+    };
+    const canvas = { clientWidth: 410, clientHeight: 390, width: 410, height: 390, getContext: () => mockCtx };
+    const zones = SceneRenderer.renderStudyStage(canvas, { profile: Catalog.migrateProfile({}), seats: [], nowMs: Date.now() });
+    const topZones = zones.filter((z) => z.id === 'window' || z.id === 'stickyWall');
+    const seatZones = zones.filter((z) => z.id === 'seat' || z.id === 'emptySeat');
+    const deskZones = zones.filter((z) => z.id !== 'window' && z.id !== 'stickyWall' && z.id !== 'seat' && z.id !== 'emptySeat');
+    assert.equal(topZones.length, 2);
+    assert.equal(seatZones.length, 5);
+    assert.ok(deskZones.length >= 5);
+
+    const overlaps = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+    for (const t of topZones) {
+      for (const s of seatZones) assert.equal(overlaps(t, s), false);
+      for (const d of deskZones) assert.equal(overlaps(t, d), false);
+    }
+    for (const s of seatZones) {
+      for (const d of deskZones) assert.equal(overlaps(s, d), false);
+    }
+
+    const docMap = {};
+    const mk = (id) => {
+      const classes = new Set();
+      const el = {
+        id, textContent: '', className: '', children: [],
+        style: { setProperty: () => {} },
+        clientWidth: 390, clientHeight: 420, width: 390, height: 420,
+        classList: {
+          add: (...c) => c.forEach((x) => { classes.add(x); el.className = Array.from(classes).join(' '); }),
+          remove: (...c) => c.forEach((x) => { classes.delete(x); el.className = Array.from(classes).join(' '); }),
+          toggle: () => {}, contains: (c) => classes.has(c)
+        },
+        appendChild: (ch) => { el.children.push(ch); return ch; },
+        addEventListener: () => {}, querySelectorAll: () => [], getContext: () => mockCtx
+      };
+      docMap[id] = el;
+      return el;
+    };
+    const sb = {
+      window: null,
+      document: {
+        readyState: 'complete', hidden: false, documentElement: mk('html'),
+        getElementById: (id) => docMap[id] || mk(id), querySelectorAll: () => [],
+        createElement: () => mk(''), createElementNS: () => mk(''),
+        createTextNode: (t) => ({ nodeType: 3, textContent: String(t) }),
+        addEventListener: () => {}
+      },
+      innerWidth: 390, innerHeight: 844, devicePixelRatio: 2,
+      console, Math, Date, JSON, Number, String, Array, Object, Promise, RegExp, Error, parseInt, parseFloat, isNaN, isFinite,
+      setTimeout: () => 1, clearTimeout: () => {}, setInterval: () => 1, clearInterval: () => {}, addEventListener: () => {}
+    };
+    sb.window = sb; sb.globalThis = sb;
+    const c2 = vm.createContext(sb);
+    ['catalog.js', 'room-sync-engine.js', 'focus-engine.js', 'meta-systems.js', 'audio-mixer.js', 'scene-renderer.js', 'ui-panels.js', 'app.js']
+      .forEach((f) => vm.runInContext(fs.readFileSync(path.join(assetsDir, f), 'utf8'), c2, { filename: f }));
+    const app2 = sb.StudyRoomApp;
+    app2.setUiMode('FOCUSING');
+    app2.toggleLandscapeMode(true);
+    assert.ok(docMap.landscapeBtn.children.some((c) => c.className && c.className.includes('wc-landscape')), '#landscapeBtn must keep wc-landscape icon');
+    assert.ok(docMap.landscapeBtn.children.some((c) => c.textContent === '竖屏'));
+    app2.toggleLandscapeMode(false);
+    assert.ok(docMap.landscapeBtn.children.some((c) => c.textContent === '横屏立桌'));
+    app2.clearAllTimers();
+  });
+
+  await test('图集等比居中(dw===dh)、拍立得倒数牌/桌面饰品零重叠与0值忠实呈现', async () => {
+    const drawImageCalls = [];
+    const fillTextCalls = [];
+    const mockCtx = {
+      save: () => {}, restore: () => {}, scale: () => {},
+      fillRect: () => {}, strokeRect: () => {},
+      beginPath: () => {}, closePath: () => {}, moveTo: () => {}, lineTo: () => {}, arc: () => {},
+      arcTo: () => {}, ellipse: () => {}, quadraticCurveTo: () => {},
+      fill: () => {}, stroke: () => {}, clip: () => {}, translate: () => {}, rotate: () => {},
+      setLineDash: () => {},
+      fillText: (txt, x, y, maxW) => { fillTextCalls.push({ txt: String(txt), x, y, maxW }); },
+      drawImage: (...args) => { drawImageCalls.push(args); },
+      measureText: (t) => ({ width: String(t).length * 14 }),
+      createLinearGradient: () => ({ addColorStop: () => {} }),
+      createRadialGradient: () => ({ addColorStop: () => {} })
+    };
+    const sb = {
+      window: null,
+      document: { createElement: () => ({ width: 900, height: 1200, getContext: () => mockCtx, toDataURL: () => 'data:image/jpeg;base64,OK' }) },
+      Image: function () {
+        this.complete = true; this.naturalWidth = 640; this.naturalHeight = 640; this.width = 640; this.height = 640;
+        Object.defineProperty(this, 'src', { set: () => { if (typeof this.onload === 'function') this.onload(); } });
+      },
+      StudyCatalog: Catalog, MetaSystems: Meta,
+      console, Math, Date, JSON, Number, String, Array, Object, Promise, RegExp, Error,
+      parseInt, parseFloat, isNaN, isFinite, setTimeout, clearTimeout
+    };
+    sb.window = sb; sb.globalThis = sb;
+    const ctx = vm.createContext(sb);
+    vm.runInContext(fs.readFileSync(path.join(assetsDir, 'scene-renderer.js'), 'utf8'), ctx, { filename: 'scene-renderer.js' });
+    const sr = sb.SceneRenderer;
+    sr.preloadAtlases(() => {});
+
+    // 1) 非正方形槽位 104×42 绘制图集物品 -> dw === dh === 42
+    drawImageCalls.length = 0;
+    sr.drawItemVisual(mockCtx, 'PT01', { x: 10, y: 20, w: 104, h: 42 }, {});
+    assert.equal(drawImageCalls.length, 1);
+    assert.equal(drawImageCalls[0][7], 42);
+    assert.equal(drawImageCalls[0][8], 42);
+
+    // 2) 拍立得：倒数牌、双人文字 maxWidth 与桌面饰品不与饮品重叠
+    const itemBoxes = [];
+    const origDrawItem = sr.drawItemVisual;
+    // 通过 spy 捕获拍立得桌面各槽位矩形
+    sr.drawItemVisual = (c, itemOrId, box, opts) => {
+      itemBoxes.push({ itemOrId, box });
+      return origDrawItem(c, itemOrId, box, opts);
+    };
+    // 实际上 generateStudyPolaroidDataUrl 内部直接调局部 drawItemVisual，验证 drawImageCalls 的目标坐标在桌垫内且饮品(604..696)与饰品(710..774)不重叠
+    drawImageCalls.length = 0;
+    fillTextCalls.length = 0;
+    sr.generateStudyPolaroidDataUrl({
+      accId: 2, // AC03 desk accessory
+      slots: { lamp: 'DP01', drink: 'DP02', leftProp: 'DP15', rightProp: 'DP16' },
+      countdown: { title: '考研', daysLeft: 12 },
+      buddy: { nickname: '超级长名字的小红书学习搭子', avatarId: 1, accId: 0, petFlag: 1, statusId: 0 },
+      sessionMin: 0, todayMin: 0, streakDays: 0, tomatoes: 0, interactions: 0,
+      hasGoldFrame: true, hasCodeSticker: true
+    });
+    const cdText = fillTextCalls.find((c) => c.txt.includes('距考研'));
+    assert.ok(cdText && cdText.x >= 454 && cdText.y < 160);
+    const buddyLine = fillTextCalls.find((c) => c.txt.includes('双人共振合拍完成'));
+    assert.ok(buddyLine && buddyLine.maxW === 580);
+    assert.ok(fillTextCalls.some((c) => c.txt === '上岸好运贴纸'));
+    assert.ok(fillTextCalls.some((c) => c.txt === '本次专注 0 分钟'));
+    assert.ok(fillTextCalls.some((c) => c.txt === '今日累计 0 分钟'));
+    assert.ok(fillTextCalls.some((c) => c.txt === '连签 0 天'));
+    // 校验饮品与桌面饰品（y 在 670..780 之间）x 轴两两不重叠且均在桌垫 74..826 内
+    const deskDraws = drawImageCalls.filter((a) => a.length === 9 && a[6] >= 670 && a[6] <= 720);
+    assert.ok(deskDraws.length >= 6);
+    for (let i = 0; i < deskDraws.length; i += 1) {
+      const a = deskDraws[i];
+      assert.ok(a[5] >= 74 && a[5] + a[7] <= 826, 'Desk prop must fit inside mat');
+      for (let j = i + 1; j < deskDraws.length; j += 1) {
+        const b = deskDraws[j];
+        const ov = a[5] < b[5] + b[7] && a[5] + a[7] > b[5] && a[6] < b[6] + b[8] && a[6] + a[8] > b[6];
+        assert.equal(ov, false, 'Polaroid desk props must not overlap each other');
+      }
+    }
+
+    // 3) hasRoomBg === true 且 02:00 + weather='rain' 渲染星空夜景 (rgba(30, 39, 68, 0.26))
+    const fillStyles = [];
+    const bgCtx = {
+      ...mockCtx,
+      set fillStyle(v) { fillStyles.push(v); },
+      get fillStyle() { return ''; }
+    };
+    const am0200 = new Date(2026, 5, 1, 2, 0, 0).getTime();
+    const rainProf = Catalog.migrateProfile({ room: { board: 2 }, desk: { weather: 'rain' } });
+    sr.renderStudyStage({ clientWidth: 390, clientHeight: 420, width: 390, height: 420, getContext: () => bgCtx }, { profile: rainProf, seats: [], nowMs: am0200 });
+    assert.ok(fillStyles.includes('rgba(30, 39, 68, 0.26)'), 'hasRoomBg=true at 02:00 with rain must still render starry night overlay');
+  });
+
+  await test('状态机(BREAK_5M经photo/gacha回LOBBY)/防连点/学霸榜/溢流切楼/星尘红点/真实renderBreakModal', async () => {
+    const elements = {};
+    const makeEl = (id) => {
+      const classes = new Set();
+      const attrs = {};
+      const listeners = {};
+      let textVal = '';
+      const el = {
+        id, style: { setProperty: () => {} }, value: '', disabled: false, className: '', children: [],
+        clientWidth: 390, clientHeight: 420, width: 390, height: 420, parentNode: null, _listeners: listeners,
+        classList: {
+          add: (...c) => c.forEach((x) => { classes.add(x); el.className = Array.from(classes).join(' '); }),
+          remove: (...c) => c.forEach((x) => { classes.delete(x); el.className = Array.from(classes).join(' '); }),
+          toggle: (c, force) => { if (force === undefined) { if (classes.has(c)) classes.delete(c); else classes.add(c); } else if (force) classes.add(c); else classes.delete(c); el.className = Array.from(classes).join(' '); },
+          contains: (c) => classes.has(c)
+        },
+        setAttribute: (k, v) => { attrs[k] = String(v); },
+        getAttribute: (k) => attrs[k] || null,
+        addEventListener: (ev, fn) => { listeners[ev] = listeners[ev] || []; listeners[ev].push(fn); },
+        appendChild: (ch) => { ch.parentNode = el; el.children.push(ch); if (ch.id) elements[ch.id] = ch; return ch; },
+        removeChild: () => {}, querySelectorAll: () => [],
+        getBoundingClientRect: () => ({ left: 0, top: 0, width: 390, height: 420 }),
+        getContext: () => ({
+          save: () => {}, restore: () => {}, scale: () => {}, fillRect: () => {}, strokeRect: () => {},
+          beginPath: () => {}, closePath: () => {}, moveTo: () => {}, lineTo: () => {}, arc: () => {},
+          arcTo: () => {}, ellipse: () => {}, quadraticCurveTo: () => {}, fill: () => {}, stroke: () => {},
+          clip: () => {}, translate: () => {}, rotate: () => {}, setLineDash: () => {}, fillText: () => {},
+          drawImage: () => {}, measureText: (t) => ({ width: String(t).length * 14 }),
+          createLinearGradient: () => ({ addColorStop: () => {} }),
+          createRadialGradient: () => ({ addColorStop: () => {} })
+        }),
+        toDataURL: () => 'data:image/jpeg;base64,MOCK'
+      };
+      Object.defineProperty(el, 'textContent', {
+        get: () => textVal,
+        set: (v) => { textVal = String(v === undefined || v === null ? '' : v); if (textVal === '') el.children.length = 0; }
+      });
+      if (id) elements[id] = el;
+      return el;
+    };
+
+    const docListeners = {};
+    const doc = {
+      readyState: 'complete', hidden: false,
+      documentElement: makeEl('html'),
+      getElementById: (id) => elements[id] || makeEl(id),
+      querySelectorAll: () => [], createElement: () => makeEl(''), createElementNS: () => makeEl(''),
+      createTextNode: (t) => ({ nodeType: 3, textContent: String(t) }),
+      addEventListener: (ev, fn) => { docListeners[ev] = docListeners[ev] || []; docListeners[ev].push(fn); }
+    };
+
+    let setStorageCalls = 0;
+    let rankFetchMode = 'normal';
+    const intervalFns = new Map();
+    const activeTimeouts = new Set();
+    const activeIntervals = new Set();
+    let timerSeq = 1;
+    const xhsMock = {
+      launchOptions: { miniToolEnv: { buildVersion: 9550001 } },
+      miniTool: {
+        getWindowInfo: async () => ({ safeArea: { top: 44 }, windowWidth: 390, menuButtons: { capsule: { left: 290, width: 88, height: 32, bottom: 80 } } }),
+        getStorage: async () => ({ data: '' }),
+        setStorage: async () => { setStorageCalls += 1; return { errMsg: 'setStorage:ok' }; },
+        setKeepScreenOn: async () => {}, setCloseRetentionEnabled: async () => {}, vibrateShort: async () => {},
+        submitScore: async (p) => ({ score: p.score }),
+        getRankList: async () => { if (rankFetchMode === 'overflow') throw { errCode: 2009 }; return { data: [{ nickname: '学霸甲', score: 120 }] }; },
+        getMyRank: async () => ({ status: 'EXACT', rank: 7, score: 45 }),
+        interactionOpenApi: async () => ({ routed: true }),
+        share: async () => {}, postNote: async () => {},
+        writeTempFile: async () => ({ filePath: '/tmp/mock.jpg' }),
+        saveImageToPhotosAlbum: async () => {}
+      }
+    };
+
+    const sandbox = {
+      window: null, document: doc, xhs: xhsMock,
+      innerWidth: 390, innerHeight: 844, devicePixelRatio: 2,
+      console: { ...console, warn: () => {} },
+      Math, Date, JSON, Number, String, Array, Object, Promise, RegExp, Error,
+      parseInt, parseFloat, isNaN, isFinite,
+      setTimeout: (fn) => { const id = timerSeq++; activeTimeouts.add(id); setTimeout(() => { activeTimeouts.delete(id); fn(); }, 10); return id; },
+      clearTimeout: (id) => { activeTimeouts.delete(id); },
+      setInterval: (fn) => { const id = timerSeq++; activeIntervals.add(id); intervalFns.set(id, fn); return id; },
+      clearInterval: (id) => { activeIntervals.delete(id); intervalFns.delete(id); },
+      addEventListener: () => {}
+    };
+    sandbox.window = sandbox; sandbox.globalThis = sandbox;
+    const ctx = vm.createContext(sandbox);
+
+    ['xhs-bridge.js', 'ui-icons.js', 'catalog.js', 'room-sync-engine.js', 'focus-engine.js', 'meta-systems.js', 'audio-mixer.js', 'scene-renderer.js', 'ui-panels.js', 'app.js']
+      .forEach((f) => vm.runInContext(fs.readFileSync(path.join(assetsDir, f), 'utf8'), ctx, { filename: f }));
+
+    await new Promise((r) => setTimeout(r, 25));
+    const app = sandbox.StudyRoomApp;
+
+    const collectText = (node) => {
+      let out = node.textContent || '';
+      for (const ch of (node.children || [])) out += ' ' + collectText(ch);
+      return out;
+    };
+    const findNode = (node, pred) => {
+      if (pred(node)) return node;
+      for (const ch of (node.children || [])) {
+        const hit = findNode(ch, pred);
+        if (hit) return hit;
+      }
+      return null;
+    };
+
+    // 1) 真实触发 renderBreakModal（通过 finalizeFocusSession 25m 结算），验证不依赖隐式全局 FocusEngine、wc-tea 保留且 BREAK_5M 下经 photo/gacha 关闭仍回 LOBBY
+    const start25 = Date.now() - 25 * 60000;
+    app.getProfile().focus.activeSession = { active: true, mode: 'pomodoro', targetMinutes: 25, startedAt: start25, lastTickAt: start25 };
+    await app.reconcileFocusOnReturn(Date.now());
+    assert.equal(app.getRuntime().uiMode, 'BREAK_5M');
+    const cdLine = doc.getElementById('breakCountdownText');
+    assert.ok(cdLine.children.some((c) => c.className && c.className.includes('wc-tea')), 'renderBreakModal must render .wc-tea');
+    const bTick = intervalFns.get(app.getRuntime().breakTimer);
+    bTick(); bTick();
+    assert.equal(doc.getElementById('breakCountdownVal').textContent, '04:58');
+    assert.ok(cdLine.children.some((c) => c.className && c.className.includes('wc-tea')), 'Tick must preserve .wc-tea');
+
+    // 从 BREAK_5M 打开 photo 弹窗再关闭 -> 必须回到 LOBBY 且 breakTimer === null
+    app.openPhotoModal('polaroid');
+    app.closeAllModals();
+    assert.equal(app.getRuntime().uiMode, 'LOBBY');
+    assert.equal(app.getRuntime().breakTimer, null);
+
+    // 2) 连续同步调用两次 startFocusSessionFlow 仅生效一次
+    const storageBefore = setStorageCalls;
+    const pStart1 = app.startFocusSessionFlow('pomodoro', 25);
+    const pStart2 = app.startFocusSessionFlow('pomodoro', 25);
+    await Promise.all([pStart1, pStart2]);
+    assert.equal(setStorageCalls - storageBefore, 1, 'Double startFocusSessionFlow must only persist once');
+    app.getProfile().focus.activeSession = null;
+    app.setUiMode('LOBBY');
+
+    // 3) 打开学霸榜瞬间 #modalTitle 立即切换且不含旧弹窗内容；res.myRank 渲染排名
+    doc.getElementById('navDeskBtn')._listeners.click[0]();
+    assert.ok(collectText(doc.getElementById('modalTitle')).includes('桌搭'));
+    const rankPromise = doc.getElementById('navRankBtn')._listeners.click[0]();
+    assert.ok(collectText(doc.getElementById('modalTitle')).includes('学霸时长榜'));
+    const bodyTextLoading = collectText(doc.getElementById('modalBody'));
+    assert.ok(bodyTextLoading.includes('正在加载实时学霸榜'));
+    assert.ok(!bodyTextLoading.includes('学友代号'));
+    await new Promise((r) => setTimeout(r, 25));
+    await rankPromise;
+    const bodyTextLoaded = collectText(doc.getElementById('modalBody'));
+    assert.ok(bodyTextLoaded.includes('第 7 名 · 45 分钟'));
+
+    // 4) 切楼溢流返回 overflow_ai 时 Toast 提示 5xx 安静自习间而非误报原楼号
+    rankFetchMode = 'overflow';
+    doc.getElementById('roomBtn')._listeners.click[0]();
+    const b2Btn = findNode(doc.getElementById('modalBody'), (n) => n._listeners && n._listeners.click && collectText(n).includes('2号楼'));
+    assert.ok(b2Btn);
+    await b2Btn._listeners.click[0]();
+    const toastTxt = doc.getElementById('toastEl').textContent;
+    assert.ok(toastTxt.includes('安静自习间') && /5\d\d/.test(toastTxt));
+    assert.ok(!toastTxt.includes('已切换至 2号楼'));
+
+    // 5) 星尘兑换后触发 updateHudAndDots 刷新红点
+    const prof = app.getProfile();
+    prof.gacha.shards = 200;
+    prof.compendium.newIds = [];
+    doc.getElementById('dotCompendium').classList.add('hidden');
+    app.getRuntime().deskTab = 'deskProp';
+    doc.getElementById('navDeskBtn')._listeners.click[0]();
+    const lockedPropBtn = findNode(doc.getElementById('modalBody'), (n) => n._listeners && n._listeners.click && collectText(n).includes('星尘兑换'));
+    assert.ok(lockedPropBtn);
+    lockedPropBtn._listeners.click[0]();
+    assert.equal(doc.getElementById('dotCompendium').classList.contains('hidden'), false, 'Shard exchange must refresh compendium red dot');
+
+    // 6) 切后台清理所有定时器
+    doc.getElementById('muteBtn')._listeners.click[0]();
+    doc.hidden = true;
+    (docListeners.visibilitychange || []).forEach((fn) => fn());
+    assert.equal(activeIntervals.size, 0);
+    assert.equal(app.getRuntime().toastTimer, null);
+    assert.equal(app.getRuntime().petCheerTimer, null);
   });
 
   await test('容器合规静态扫描：零 inset/gap、零内联脚本/onclick、零违禁 Web API', () => {

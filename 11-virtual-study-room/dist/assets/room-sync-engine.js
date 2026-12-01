@@ -516,7 +516,13 @@
     var dk = p.desk || {};
     var sl = dk.slots || {};
     var rm = p.room || {};
-    var roomNo = rm.roomNo || ((rm.board || 1) * 100 + ((rm.subRoom || 0) + 1));
+    var safeBoard = (rm.board >= 1 && rm.board <= 4)
+      ? rm.board
+      : ((rm.lastPublicBoard >= 1 && rm.lastPublicBoard <= 4) ? rm.lastPublicBoard : 1);
+    var safeSubRoom = clampInt((rm.subRoom || 0) % 8, 0, 7);
+    var roomNo = (rm.mode === 'overflow_ai' || !rm.board)
+      ? (safeBoard * 100 + (safeSubRoom + 1))
+      : (rm.roomNo || (safeBoard * 100 + (safeSubRoom + 1)));
     var nick = nicknameOverride || p.nickname || '云端学友';
     return {
       v: 1,
@@ -537,13 +543,18 @@
     if (!rawSnapshot || typeof rawSnapshot !== 'object') return null;
     if (rawSnapshot.v !== 1) return null;
     var parsedRoom = parseRoomNo(rawSnapshot.roomNo);
+    var safeBoard = (parsedRoom && parsedRoom.board >= 1 && parsedRoom.board <= 4) ? parsedRoom.board : 1;
+    var safeSubRoom = parsedRoom ? clampInt((parsedRoom.subRoom || 0) % 8, 0, 7) : 0;
+    var safeRoomNo = (parsedRoom && parsedRoom.mode === 'public_board')
+      ? parsedRoom.roomNo
+      : (safeBoard * 100 + safeSubRoom + 1);
     var petId = INVITE_PET_IDS.indexOf(rawSnapshot.petId) > 0 ? rawSnapshot.petId : null;
     var sl = Array.isArray(rawSnapshot.sl) ? rawSnapshot.sl.slice(0, 4) : ['DP01', 'DP02', null, null];
     return {
       uid: 'snapshot_buddy',
-      roomNo: parsedRoom ? parsedRoom.roomNo : 101,
-      board: parsedRoom && parsedRoom.board ? parsedRoom.board : 1,
-      subRoom: parsedRoom ? parsedRoom.subRoom : 0,
+      roomNo: safeRoomNo,
+      board: safeBoard,
+      subRoom: safeSubRoom,
       avatarId: clampInt(rawSnapshot.avatarId, 0, 7),
       accId: clampInt(rawSnapshot.accId, 0, 7),
       petId: petId,

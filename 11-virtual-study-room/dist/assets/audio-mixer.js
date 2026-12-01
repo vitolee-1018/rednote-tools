@@ -289,7 +289,9 @@
     var c = ensureContext();
     if (!c) return false;
     applyVolumes(prefs);
-    if (c.state === 'suspended' && typeof c.resume === 'function') {
+    if (c.state === 'running') {
+      if (!currentPrefs.muted) startScheduler();
+    } else if (c.state === 'suspended' && typeof c.resume === 'function') {
       try {
         var p = c.resume();
         if (p && typeof p.then === 'function') {
@@ -297,7 +299,6 @@
         }
       } catch (err) { /* ignore */ }
     }
-    if (!currentPrefs.muted) startScheduler();
     return true;
   }
 
@@ -432,24 +433,40 @@
     }
   }
 
-  function resumeWithIosFallback(onNeedTapPill) {
+  function resumeWithIosFallback(onNeedTapPill, onResumed) {
     if (!ctx || currentPrefs.muted || !bgmDesired) return;
     if (resumeFallbackTimer) {
       global.clearTimeout(resumeFallbackTimer);
       resumeFallbackTimer = null;
     }
     if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
-      try { ctx.resume(); } catch (err) { /* ignore */ }
+      try {
+        var p = ctx.resume();
+        if (p && typeof p.then === 'function') {
+          p.then(function () {
+            if (ctx && ctx.state === 'running' && !currentPrefs.muted && bgmDesired) {
+              if (resumeFallbackTimer) {
+                global.clearTimeout(resumeFallbackTimer);
+                resumeFallbackTimer = null;
+              }
+              startScheduler();
+              if (typeof onResumed === 'function') onResumed();
+            }
+          }).catch(function () {});
+        }
+      } catch (err) { /* ignore */ }
       resumeFallbackTimer = global.setTimeout(function () {
         resumeFallbackTimer = null;
         if (ctx && ctx.state === 'suspended' && !currentPrefs.muted && bgmDesired) {
           if (typeof onNeedTapPill === 'function') onNeedTapPill();
         } else if (ctx && ctx.state === 'running' && bgmDesired) {
           startScheduler();
+          if (typeof onResumed === 'function') onResumed();
         }
       }, 150);
     } else if (ctx.state === 'running') {
       startScheduler();
+      if (typeof onResumed === 'function') onResumed();
     }
   }
 
