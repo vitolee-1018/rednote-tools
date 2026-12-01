@@ -1045,7 +1045,8 @@
         cdLabel.textContent = '课间休息倒计时：';
         var cdVal = document.createElement('span');
         cdVal.id = 'breakCountdownVal';
-        cdVal.textContent = FocusEngine.formatDurationMMSS((runtime.breakRemainSec || 300) * 1000);
+        var remainSec = typeof runtime.breakRemainSec === 'number' ? runtime.breakRemainSec : 300;
+        cdVal.textContent = FocusEngine.formatDurationMMSS(remainSec * 1000);
         var cdSuffix = document.createElement('span');
         cdSuffix.textContent = '（可随时跳过）';
         cdLine.appendChild(cdIcon);

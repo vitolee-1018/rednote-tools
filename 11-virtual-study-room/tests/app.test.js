@@ -624,6 +624,8 @@ async function runGroup7And8() {
     await new Promise((r) => setTimeout(r, 15));
     assert.equal(keepScreenCalls[keepScreenCalls.length - 1], false);
     assert.equal(activeIntervals.size, 0);
+    assert.equal(app.getRuntime().toastTimer, null);
+    assert.equal(app.getRuntime().petCheerTimer, null);
     app.clearAllTimers();
   });
 
@@ -1314,6 +1316,8 @@ async function runGroup7And8() {
     doc.hidden = true;
     (docListeners.visibilitychange || []).forEach((fn) => fn());
     assert.equal(activeIntervals.size, 0);
+    assert.equal(app.getRuntime().toastTimer, null);
+    assert.equal(app.getRuntime().petCheerTimer, null);
   });
 
   await test('容器合规静态扫描：零 inset/gap、零内联脚本/onclick、零违禁 Web API', () => {

@@ -1267,7 +1267,6 @@
     handleCanvasTap: handleCanvasTap,
     openPhotoModal: openPhotoModal,
     recordPhotoOrNoteAction: recordPhotoOrNoteAction,
-    recordPhotoOrNoteAction: recordPhotoOrNoteAction,
     buildPosterSnapshot: buildPosterSnapshot,
     maybeShowFollowGuide: maybeShowFollowGuide,
     maybeEnableCloseRetention: maybeEnableCloseRetention,
